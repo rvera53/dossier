@@ -7,7 +7,7 @@ import { loadSettings } from "@/lib/settings-data";
 
 import type { RequestContext, SourceCredentials } from "./adapter";
 import { JobSearchError, jobSearchError } from "./errors";
-import type { JobSource, JSearchHost } from "./search";
+import { JOB_SOURCES, type JobSource, type JSearchHost } from "./search";
 import { ARBEITSAGENTUR_NOTE, FREEHIRE_URL, SOURCE_INFO, type JobKeyState, type JobSearchSettingsView } from "./sources";
 
 // Which job source to search, and with which key (E14-4): what's saved in
@@ -152,7 +152,26 @@ export function credentialsFor<S extends JobSource>(config: JobSearchConfig, sou
       if (!config.arbeitsagentur.acceptedAt) throw jobSearchError("not-accepted", source);
       return {} as SourceCredentials[S];
     }
+    // No key needed.
     case "FREEHIRE":
+    case "HIMALAYAS":
+    case "REMOTIVE":
+    case "JOBICY":
+    case "WEWORKREMOTELY":
+    case "LINKEDIN":
       return {} as SourceCredentials[S];
   }
+}
+
+/** The sources that can be searched right now, in Settings' order: the keyed ones once their key is in, the BA once its note is accepted. */
+export function usableSources(config: JobSearchConfig): JobSource[] {
+  return JOB_SOURCES.filter((source) => {
+    try {
+      credentialsFor(config, source);
+      return true;
+    } catch (error) {
+      if (error instanceof JobSearchError) return false;
+      throw error;
+    }
+  });
 }

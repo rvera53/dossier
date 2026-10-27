@@ -8,6 +8,7 @@ import { ArbeitsagenturNote } from "@/components/arbeitsagentur-note";
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import type { Country } from "@/lib/job-search/countries";
 import {
@@ -32,6 +33,8 @@ import { RemoteOnlyField, SearchFields, uncoveredCountry } from "./search-fields
 export type JobsScreenProps = {
   /** The source chosen in Settings; null while job search is off. */
   source: JobSource | null;
+  /** The sources that can be searched now, for the form's Source choice. */
+  sources?: readonly JobSource[];
   /** The Bundesagentur für Arbeit is chosen, but its note isn't accepted yet: it isn't searched until then (#223). */
   arbeitsagenturNote?: boolean;
   /** Score opens a Claude chat, which scores through the connector (#221). */
@@ -61,6 +64,7 @@ const SETTINGS_HREF = "/settings?section=jobs";
 /** Find jobs (E14-6, E14-7, E14-10): the search form and a kept search's postings, past searches, or the postings kept from them. */
 export function JobsScreen({
   source,
+  sources = source ? [source] : [],
   arbeitsagenturNote = false,
   scoreInClaude = false,
   countries,
@@ -76,7 +80,7 @@ export function JobsScreen({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // A search that didn't work, with what was asked, for Try again.
-  const [failed, setFailed] = useState<{ problem: Problem; query: SearchQuery } | null>(null);
+  const [failed, setFailed] = useState<{ problem: Problem; query: SearchQuery; source: JobSource } | null>(null);
   const header = (
     <>
       <PageHeader
@@ -115,11 +119,11 @@ export function JobsScreen({
   }
 
   // Each search is kept and gets its own history entry, so Back returns to it without asking the source again.
-  const run = (next: SearchQuery) =>
+  const run = (next: { query: SearchQuery; source: JobSource }) =>
     startTransition(async () => {
-      const result = await runJobSearch({ query: next });
+      const result = await runJobSearch({ query: next.query, source: next.source });
       if (!result.ok) return void toast(result.error);
-      if (!result.data.ok) return void setFailed({ problem: result.data, query: next });
+      if (!result.data.ok) return void setFailed({ problem: result.data, query: next.query, source: next.source });
       setFailed(null);
       router.push(searchRunHref(result.data.id), { scroll: false });
     });
@@ -137,14 +141,22 @@ export function JobsScreen({
     <>
       {header}
       {arbeitsagenturNote && <ArbeitsagenturNote accepted={false} onAccept={acceptArbeitsagentur} className="mx-10 mb-5 max-w-[760px]" />}
-      <SearchForm source={source} countries={countries} query={query} pending={pending} onSearch={run} />
+      <SearchForm
+        // A kept search opens with the source it ran on, when it can still be searched.
+        source={search && sources.includes(search.source) ? search.source : source}
+        sources={sources}
+        countries={countries}
+        query={query}
+        pending={pending}
+        onSearch={run}
+      />
       {/* Announces each new set of results; the list itself is replaced. */}
       <p role="status" className="sr-only">
         {pending ? "Searching…" : failed ? failed.problem.message : search ? `${search.postings.length} postings found.` : ""}
       </p>
       <div className={cn("flex flex-1 flex-col motion-safe:transition-opacity", pending && "opacity-60")} aria-busy={pending || undefined}>
         {failed ? (
-          <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run(failed.query)} />
+          <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run({ query: failed.query, source: failed.source })} />
         ) : search ? (
           <PostingResults
             key={search.id}
@@ -152,7 +164,7 @@ export function JobsScreen({
             search={search}
             today={today}
             scoreInClaude={scoreInClaude}
-            onSearchAgain={() => run(search.query)}
+            onSearchAgain={() => run({ query: search.query, source: search.source })}
             searching={pending}
           />
         ) : (
@@ -168,19 +180,27 @@ export function JobsScreen({
 }
 
 function SearchForm({
-  source,
+  source: initialSource,
+  sources,
   countries,
   query,
   pending,
   onSearch,
 }: {
   source: JobSource;
+  sources: readonly JobSource[];
   countries: readonly Country[];
   query: SearchQuery;
   pending: boolean;
-  onSearch: (query: SearchQuery) => void;
+  onSearch: (search: { query: SearchQuery; source: JobSource }) => void;
 }) {
   const [form, setForm] = useState(query);
+  const [source, setSource] = useState(initialSource);
+  const [shownSource, setShownSource] = useState(initialSource);
+  if (initialSource !== shownSource) {
+    setShownSource(initialSource);
+    setSource(initialSource);
+  }
   const [errors, setErrors] = useState<{ keywords?: string; country?: string }>({});
   // Back and forward change the URL's search; the form follows.
   const [shown, setShown] = useState(query);
@@ -202,7 +222,7 @@ function SearchForm({
     };
     setErrors(problems);
     if (problems.keywords || problems.country) return;
-    onSearch({ ...form, keywords: form.keywords.trim(), place: form.place.trim() });
+    onSearch({ query: { ...form, keywords: form.keywords.trim(), place: form.place.trim() }, source });
   };
 
   return (
@@ -216,9 +236,28 @@ function SearchForm({
       <SearchFields value={form} onChange={set} source={source} countries={countries} errors={errors} />
       <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-2 lg:col-span-6">
         <RemoteOnlyField value={form} onChange={set} source={source} />
-        <Button type="submit" aria-disabled={pending || undefined}>
-          {pending ? "Searching…" : "Search"}
-        </Button>
+        <div className="flex flex-wrap items-end gap-4">
+          {sources.length > 1 && (
+            <Select
+              label="Source"
+              value={source}
+              hint={SOURCE_INFO[source].tag}
+              onChange={(event) => {
+                setSource(event.target.value as JobSource);
+                setErrors((current) => ({ ...current, country: undefined }));
+              }}
+            >
+              {sources.map((entry) => (
+                <option key={entry} value={entry}>
+                  {SOURCE_INFO[entry].name}
+                </option>
+              ))}
+            </Select>
+          )}
+          <Button type="submit" aria-disabled={pending || undefined}>
+            {pending ? "Searching…" : "Search"}
+          </Button>
+        </div>
       </div>
     </form>
   );

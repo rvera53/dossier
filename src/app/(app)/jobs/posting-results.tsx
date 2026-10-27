@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
+import { ClaudePromptDialog, promptOfChat } from "@/components/claude-prompt-dialog";
 import { ScoreBadge } from "@/components/score-badge";
 import { linksAttribution, SourceAttribution } from "@/components/source-attribution";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { useJob } from "@/hooks/use-job";
-import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
+import { copyText } from "@/lib/copy-text";
 import { cn } from "@/lib/cn";
 import { fitBand, type PostingFit } from "@/lib/fit";
 import type { JobView } from "@/lib/jobs/runner";
@@ -61,6 +62,8 @@ export function PostingResults(props: PostingResultsProps) {
   const { starting, start } = useStartApplication();
   // Postings being scored (#208), with the step under way, by postingKey.
   const [scoring, setScoring] = useState<Record<string, { jobId: string; step: string | null }>>({});
+  // A Score handed to Claude: its prompt, shown in a dialog (#221).
+  const [handoff, setHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
 
   const updateState = (key: string, change: Partial<PostingState>) =>
     setPostings((list) => list.map((posting) => (postingKey(posting) === key ? { ...posting, state: { ...posting.state, ...change } } : posting)));
@@ -121,16 +124,14 @@ export function PostingResults(props: PostingResultsProps) {
     const key = postingKey(posting);
     if (scoring[key]) return;
     setScoring((current) => ({ ...current, [key]: { jobId: "", step: null } }));
-    // Opened now, while the click still counts: a tab opened after waiting is blocked as a pop-up (#221).
-    const chat = props.scoreInClaude ? openPendingTab() : null;
     const result = toastResult(await startScoringPosting({ posting: withoutState(posting) }));
     if (result.ok && "handoff" in result.data) {
-      sendPendingTab(chat, result.data.handoff);
+      // Shown here and copied, rather than opened in a new tab (#221).
+      const prompt = promptOfChat(result.data.handoff);
+      setHandoff({ prompt, chatUrl: result.data.handoff, copied: await copyText(prompt) });
       setScoring((current) => without(current, key));
-      toast("Scoring it in Claude. Reload this page once Claude has saved the score.");
       return;
     }
-    chat?.close();
     setScoring((current) => (result.ok && "jobId" in result.data ? { ...current, [key]: { jobId: result.data.jobId, step: null } } : without(current, key)));
   };
 
@@ -168,6 +169,14 @@ export function PostingResults(props: PostingResultsProps) {
 
   return (
     <div className="flex flex-wrap items-start gap-6 px-10 pb-16">
+      <ClaudePromptDialog
+        title="Score it in Claude"
+        then="reload this page once Claude has saved the score"
+        prompt={handoff?.prompt ?? null}
+        chatUrl={handoff?.chatUrl ?? null}
+        copied={handoff?.copied ?? false}
+        onClose={() => setHandoff(null)}
+      />
       {Object.entries(scoring).map(([key, { jobId }]) =>
         jobId ? <ScoreWatcher key={jobId} jobId={jobId} onChange={(job) => scoringChanged(key, job)} /> : null,
       )}

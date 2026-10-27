@@ -21,6 +21,8 @@ vi.mock("./actions", () => ({
 }));
 vi.mock("../profile/actions", () => ({ addSkill: vi.fn(async ({ name }: { name: string }) => ({ ok: true, data: { skill: { id: "s9", name }, added: true } })) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
+const copyText = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("@/lib/copy-text", () => ({ copyText }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 // Jobs follow whatever the test says, as the real hook would: new state, then onChange.
 const jobs = vi.hoisted(() => ({ listeners: new Map<string, (job: unknown) => void>() }));
@@ -120,22 +122,21 @@ describe("the paste step (E7-1)", () => {
     expect(screen.getByRole("link", { name: "Choose one in Settings → AI provider" })).toHaveAttribute("href", "/settings?section=ai");
   });
 
-  it("hands the posting to a Claude chat when the connector is on and Dossier has no model (#221)", async () => {
-    const tab = { closed: false, opener: {}, location: { href: "about:blank" }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    vi.mocked(handOffToClaude).mockResolvedValue({ ok: true, data: { url: "https://claude.ai/new?q=write" } });
+  it("hands the posting to Claude with a prompt shown here and copied, when the connector is on and Dossier has no model (#221)", async () => {
+    const open = vi.spyOn(window, "open");
+    vi.mocked(handOffToClaude).mockResolvedValue({ ok: true, data: { url: `https://claude.ai/new?q=${encodeURIComponent("Write paste 1")}` } });
     render(<NewApplication {...props} aiReady={false} writeInClaude />);
     expect(screen.getByRole("note")).toHaveTextContent(/Dossier has no AI model of its own, so Claude writes this one/);
     await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
     await userEvent.type(screen.getByLabelText(/^Link to the posting/), "https://jobs.example/1");
     await userEvent.click(screen.getByRole("button", { name: "Write it with Claude →" }));
-    // The tab opens during the click, then goes to the chat.
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
     expect(handOffToClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "https://jobs.example/1" });
-    expect(tab.location.href).toBe("https://claude.ai/new?q=write");
-    expect(tab.opener).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Write it with Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Write paste 1");
+    expect(copyText).toHaveBeenCalledWith("Write paste 1");
+    expect(within(dialog).getByText(/The prompt is copied\. .*find it under Applications as a Draft/)).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
     expect(startReadingPosting).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
     open.mockRestore();
   });
 });

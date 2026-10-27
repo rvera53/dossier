@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { ClaudePromptDialog, promptOfChat } from "@/components/claude-prompt-dialog";
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { READ_POSTING_STEPS, WRITE_DOCUMENTS_STEPS } from "@/lib/jobs/applicatio
 import type { ReadPostingResult } from "@/lib/jobs/read-posting";
 import type { WriteDocumentsResult } from "@/lib/jobs/write-documents";
 
-import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
+import { copyText } from "@/lib/copy-text";
 
 import { addSkill } from "../profile/actions";
 
@@ -195,6 +196,8 @@ export function NewApplication({ aiReady, writeInClaude = false, samplePosting, 
     router.replace("/new");
   }, [fromPosting, initial, router]);
   const [starting, setStarting] = useState(false);
+  // A posting handed to Claude: its prompt, shown in a dialog (#221).
+  const [handoff, setHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
   const [fetching, setFetching] = useState(false);
   const [readRevision, setReadRevision] = useState(0);
 
@@ -236,16 +239,15 @@ export function NewApplication({ aiReady, writeInClaude = false, samplePosting, 
 
   // #221: Claude chat writes it on the user's own Claude plan, through the
   // connector, and saves it here as a Draft application.
+  // The prompt is shown here and copied, rather than opened in a new tab.
   const writeWithClaude = async () => {
     if (!draft.posting.trim()) return toast("Paste a job posting first.");
-    // Opened now, while the click still counts: a tab opened after waiting is blocked as a pop-up.
-    const chat = openPendingTab();
     setStarting(true);
     const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl }));
     setStarting(false);
-    if (!result.ok) return void chat?.close();
-    sendPendingTab(chat, result.data.url);
-    toast("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
+    if (!result.ok) return;
+    const prompt = promptOfChat(result.data.url);
+    setHandoff({ prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
   };
 
   // E7-8: the posting's text from its link, to check before reading it.
@@ -341,6 +343,14 @@ export function NewApplication({ aiReady, writeInClaude = false, samplePosting, 
 
   return (
     <>
+      <ClaudePromptDialog
+        title="Write it with Claude"
+        then="find it under Applications as a Draft once Claude has saved it"
+        prompt={handoff?.prompt ?? null}
+        chatUrl={handoff?.chatUrl ?? null}
+        copied={handoff?.copied ?? false}
+        onClose={() => setHandoff(null)}
+      />
       <PageHeader
         title="New application"
         description="Paste a job posting. I'll pull out the details, check it against your profile, and draft a tailored resume and cover letter."
@@ -357,8 +367,9 @@ export function NewApplication({ aiReady, writeInClaude = false, samplePosting, 
             <>
               {writeInClaude ? (
                 <p role="note" className="rounded-card border border-line-card bg-card px-4 py-3 text-meta text-muted">
-                  Dossier has no AI model of its own, so Claude writes this one: <strong className="text-ink">Write it with Claude</strong> opens a
-                  chat in Claude that uses your Claude plan and the Dossier connector, and saves the resume and cover letter here as a Draft. To
+                  Dossier has no AI model of its own, so Claude writes this one: <strong className="text-ink">Write it with Claude</strong> copies a
+                  prompt to paste into a Claude chat that has the Dossier connector. Claude uses your Claude plan and saves the resume and cover
+                  letter here as a Draft. To
                   have Dossier write it instead,{" "}
                   <Link href="/settings?section=ai" className="font-medium text-ink underline underline-offset-2">
                     choose a model in Settings → AI provider

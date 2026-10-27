@@ -13,6 +13,11 @@ export type SourceCredentials = {
   JSEARCH: { key: string; host: JSearchHost };
   ADZUNA: { appId: string; key: string };
   ARBEITSAGENTUR: Record<string, never>;
+  HIMALAYAS: Record<string, never>;
+  REMOTIVE: Record<string, never>;
+  JOBICY: Record<string, never>;
+  WEWORKREMOTELY: Record<string, never>;
+  LINKEDIN: Record<string, never>;
 };
 
 export type RequestContext = {

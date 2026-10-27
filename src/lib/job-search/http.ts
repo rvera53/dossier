@@ -7,20 +7,32 @@ import type { JobSource } from "./search";
 // fetching a posting (src/lib/posting-fetch.ts) there's no address to guard;
 // requests are still limited in time and size.
 
-export const REQUEST_TIMEOUT_MS = 10_000;
+// JSearch's search-v2 can take ten seconds or more for a broad search.
+export const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_BYTES = 5 * 1024 * 1024;
 
+/** A browser's, for the sources read from their pages or feeds, which turn other clients away. */
+export const BROWSER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+type RequestOptions = { headers?: Record<string, string>; signal?: AbortSignal };
+
 /** GETs JSON from a source, turning every failure into a JobSearchError. */
-export async function requestJson(
-  source: JobSource,
-  url: URL,
-  { headers = {}, signal }: { headers?: Record<string, string>; signal?: AbortSignal } = {},
-): Promise<unknown> {
+export async function requestJson(source: JobSource, url: URL, { headers = {}, signal }: RequestOptions = {}): Promise<unknown> {
+  const text = await requestText(source, url, { headers: { accept: "application/json", ...headers }, signal });
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw jobSearchError("changed", source, { detail: `${url.pathname}: not JSON` });
+  }
+}
+
+/** GETs a feed or a page from a source as text, turning every failure into a JobSearchError. */
+export async function requestText(source: JobSource, url: URL, { headers = {}, signal }: RequestOptions = {}): Promise<string> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetch(url, {
-      headers: { accept: "application/json", ...headers },
+      headers,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       cache: "no-store",
     });
@@ -36,11 +48,7 @@ export async function requestJson(
 
   const text = await readLimited(response, MAX_BYTES);
   if (text === null) throw jobSearchError("changed", source, { detail: `${url.pathname}: answer over ${MAX_BYTES} bytes` });
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw jobSearchError("changed", source, { detail: `${url.pathname}: not JSON` });
-  }
+  return text;
 }
 
 /** The body as text, or null when it's bigger than `limit` bytes. */

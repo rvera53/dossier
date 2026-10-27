@@ -92,7 +92,7 @@ export function JobSearchSection({ initial }: { initial: JobSearchSettingsView }
   return (
     <>
       <SettingsSectionIntro title="Job search">
-        Where Find jobs looks for postings. Pick one source; you can switch any time, and each keeps its own key.
+        Where Find jobs looks for postings by default. Each search can pick another source that&apos;s ready, and each keeps its own key.
       </SettingsSectionIntro>
 
       <RadioGroup.Root
@@ -171,6 +171,7 @@ export function JobSearchSection({ initial }: { initial: JobSearchSettingsView }
                 <p className="text-sm text-muted">No key needed. The job agent doesn&apos;t search this source; choose JSearch or Adzuna for it.</p>
               </>
             )}
+            {!SOURCE_INFO[source].keyUrl && source !== "ARBEITSAGENTUR" && <p className="text-sm text-muted">No key needed.</p>}
 
             {testable && (
               <div className="flex flex-wrap items-center gap-3.5 pt-1">

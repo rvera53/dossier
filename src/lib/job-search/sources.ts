@@ -75,6 +75,61 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attributionLink: null,
     countries: ["de"],
   },
+  // The remote job boards and LinkedIn: free and without a key. They list
+  // remote work wherever it's open to, so any country can be chosen; what
+  // each does with it is in its adapter.
+  HIMALAYAS: {
+    name: "Himalayas",
+    description: "Remote jobs from Himalayas, with full postings, salaries and the countries each one is open to.",
+    tag: "Remote · free, no key",
+    keyUrl: null,
+    quotaPeriod: null,
+    attribution: "Jobs by Himalayas",
+    attributionLink: { home: "https://himalayas.app", local: /^himalayas\.app$/ },
+    countries: null,
+  },
+  REMOTIVE: {
+    name: "Remotive",
+    description: "Remote jobs from Remotive. Its free feed only holds its latest postings, so searches find few.",
+    tag: "Remote · free, no key · latest postings only",
+    keyUrl: null,
+    quotaPeriod: null,
+    // Its API asks to mention Remotive and link back to it.
+    attribution: "Jobs by Remotive",
+    attributionLink: { home: "https://remotive.com", local: /^remotive\.com$/ },
+    countries: null,
+  },
+  JOBICY: {
+    name: "Jobicy",
+    description: "Remote jobs from Jobicy, with full postings.",
+    tag: "Remote · free, no key",
+    keyUrl: null,
+    quotaPeriod: null,
+    // Its API asks for a credit with a link, and for applying on its own page.
+    attribution: "Jobs by Jobicy",
+    attributionLink: { home: "https://jobicy.com", local: /^jobicy\.com$/ },
+    countries: null,
+  },
+  WEWORKREMOTELY: {
+    name: "We Work Remotely",
+    description: "Remote jobs from We Work Remotely's public feeds, with full postings.",
+    tag: "Remote · free, no key",
+    keyUrl: null,
+    quotaPeriod: null,
+    attribution: "Jobs by We Work Remotely",
+    attributionLink: { home: "https://weworkremotely.com", local: /^weworkremotely\.com$/ },
+    countries: null,
+  },
+  LINKEDIN: {
+    name: "LinkedIn",
+    description: "LinkedIn's public job search, as it shows to visitors who aren't signed in. Unofficial: it can stop working at any time.",
+    tag: "Most countries · free, no key · unofficial",
+    keyUrl: null,
+    quotaPeriod: null,
+    attribution: null,
+    attributionLink: null,
+    countries: null,
+  },
 };
 
 /** Whether a source lists jobs in a country ("de"). */

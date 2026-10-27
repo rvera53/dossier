@@ -575,11 +575,17 @@ model Note {
 
 // ─── Job search (E14) ────────────────────────────────────────────────────────
 
-/// The job sources Find jobs can search (E14-1 to E14-3).
+/// The job sources Find jobs can search (E14-1 to E14-3), and the remote
+/// job boards and LinkedIn added after them.
 enum PostingSource {
   JSEARCH
   ADZUNA
   ARBEITSAGENTUR
+  REMOTIVE
+  JOBICY
+  WEWORKREMOTELY
+  HIMALAYAS
+  LINKEDIN
 }
 
 /// A posting from Find jobs that the user kept (E14-5): saved, dismissed, or

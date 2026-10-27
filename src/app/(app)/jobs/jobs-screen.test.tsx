@@ -111,8 +111,28 @@ describe("the search form", () => {
     await userEvent.selectOptions(screen.getByLabelText("Within"), "50");
     await userEvent.click(screen.getByLabelText("Remote only"));
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(runJobSearch).toHaveBeenCalledWith({ query: { ...query, radiusKm: 50, remoteOnly: true } });
+    expect(runJobSearch).toHaveBeenCalledWith({ query: { ...query, radiusKm: 50, remoteOnly: true }, source: "JSEARCH" });
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/jobs?search=run-2", { scroll: false }));
+  });
+
+  it("only offers a Source choice when more than one source is ready", () => {
+    renderScreen();
+    expect(screen.queryByLabelText("Source")).not.toBeInTheDocument();
+  });
+
+  it("searches the source picked on the form, not only Settings' one", async () => {
+    renderScreen({ sources: ["JSEARCH", "HIMALAYAS", "LINKEDIN"] });
+    const choice = screen.getByLabelText("Source");
+    expect(choice).toHaveValue("JSEARCH");
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["JSearch", "Himalayas", "LinkedIn"]);
+    await userEvent.selectOptions(choice, "HIMALAYAS");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(runJobSearch).toHaveBeenCalledWith({ query, source: "HIMALAYAS" });
+  });
+
+  it("opens a kept search with the source it ran on", () => {
+    renderScreen({ sources: ["JSEARCH", "LINKEDIN"], search: { ...stored([posting("a")]), source: "LINKEDIN" } });
+    expect(screen.getByLabelText("Source")).toHaveValue("LINKEDIN");
   });
 
   it("shows what went wrong, with Try again when the source isn't answering", async () => {
@@ -255,7 +275,7 @@ describe("the results", () => {
   it("runs the same search again, as a new one", async () => {
     renderScreen({ search: stored([posting("a")]) });
     await userEvent.click(screen.getByRole("button", { name: "Search again" }));
-    expect(runJobSearch).toHaveBeenCalledWith({ query });
+    expect(runJobSearch).toHaveBeenCalledWith({ query, source: "JSEARCH" });
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/jobs?search=run-2", { scroll: false }));
   });
 

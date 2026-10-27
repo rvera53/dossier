@@ -7,7 +7,12 @@ import { cached, remember } from "./cache";
 import { JobSearchError, jobSearchError } from "./errors";
 import { adzuna } from "./adzuna";
 import { arbeitsagentur } from "./arbeitsagentur";
+import { himalayas } from "./himalayas";
+import { jobicy } from "./jobicy";
 import { jsearch } from "./jsearch";
+import { linkedin } from "./linkedin";
+import { remotive } from "./remotive";
+import { weworkremotely } from "./weworkremotely";
 import { postingKey, type FoundPosting, type JobSource, type SearchPage, type SearchQuery } from "./search";
 import { sourceCovers } from "./sources";
 
@@ -23,6 +28,11 @@ const ADAPTERS: { [S in JobSource]: JobSourceAdapter<S> } = {
   JSEARCH: jsearch,
   ADZUNA: adzuna,
   ARBEITSAGENTUR: arbeitsagentur,
+  HIMALAYAS: himalayas,
+  REMOTIVE: remotive,
+  JOBICY: jobicy,
+  WEWORKREMOTELY: weworkremotely,
+  LINKEDIN: linkedin,
 };
 
 const adapterFor = <S extends JobSource>(source: S) => ADAPTERS[source] as JobSourceAdapter<S>;

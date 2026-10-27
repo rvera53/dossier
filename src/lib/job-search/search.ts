@@ -12,7 +12,16 @@ import { countryCodeFor } from "./countries";
 // job ad is a "posting".
 
 /** The job sources Dossier can search (E14-1 to E14-3), in the order Settings lists them; one is chosen there. */
-export const JOB_SOURCES = [PostingSource.JSEARCH, PostingSource.ADZUNA, PostingSource.ARBEITSAGENTUR] as const;
+export const JOB_SOURCES = [
+  PostingSource.JSEARCH,
+  PostingSource.ADZUNA,
+  PostingSource.ARBEITSAGENTUR,
+  PostingSource.HIMALAYAS,
+  PostingSource.REMOTIVE,
+  PostingSource.JOBICY,
+  PostingSource.WEWORKREMOTELY,
+  PostingSource.LINKEDIN,
+] as const;
 export type JobSource = PostingSource;
 
 /** Where a JSearch key comes from: OpenWeb Ninja directly, or the RapidAPI marketplace. */
@@ -33,6 +42,13 @@ export const POSTED_WITHIN = [
   { value: "month", label: "Past month", days: 30 },
 ] as const;
 export type PostedWithin = (typeof POSTED_WITHIN)[number]["value"];
+
+/** Whether a posting is as recent as the search asks, for the sources that can't filter by date; one without a date stays. */
+export function postedInTime(postedWithin: PostedWithin, postedAt: string | null, now = Date.now()): boolean {
+  const days = POSTED_WITHIN.find((option) => option.value === postedWithin)?.days;
+  if (!days || !postedAt) return true;
+  return now - Date.parse(postedAt) <= days * 24 * 60 * 60 * 1000;
+}
 const POSTED_VALUES = POSTED_WITHIN.map((option) => option.value) as [PostedWithin, ...PostedWithin[]];
 
 /** One search, as every source gets it. */

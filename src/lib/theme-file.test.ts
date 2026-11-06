@@ -10,7 +10,7 @@ describe("theme files (E5-7)", () => {
     const file = themeFile({ ...editorial, name: "Quiet green", accent: "#1F6F5C" });
     expect(file).toEqual({
       format: "dossier-theme",
-      version: 3,
+      version: 4,
       theme: expect.not.objectContaining({ id: expect.anything() }),
     });
     const read = parseThemeFile(JSON.parse(JSON.stringify(file)));
@@ -30,7 +30,7 @@ describe("theme files (E5-7)", () => {
     const look = { name, headFont, bodyFont, accent, layout, align, headingStyle, density };
     expect(parseThemeFile({ format: "dossier-theme", version: 1, theme: look })).toEqual({
       ok: true,
-      theme: { ...look, headerStyle: "PLAIN", sidebarStyle: "PLAIN", dateStyle: "INLINE", photoShape: "CIRCLE", photoPosition: "HEADER_END" },
+      theme: { ...look, bodyAlign: "LEFT", headerStyle: "PLAIN", sidebarStyle: "PLAIN", dateStyle: "INLINE", photoShape: "CIRCLE", photoPosition: "HEADER_END" },
     });
   });
 
@@ -40,19 +40,26 @@ describe("theme files (E5-7)", () => {
       ok: true,
       theme: { photoShape: "PORTRAIT", photoPosition: "SIDEBAR" },
     });
-    const { photoShape, photoPosition, ...look } = themeFile(modern).theme;
-    expect([photoShape, photoPosition]).toEqual(["ROUNDED", "SIDEBAR"]);
+    const { photoShape, photoPosition, bodyAlign, ...look } = themeFile(modern).theme;
+    expect([photoShape, photoPosition, bodyAlign]).toEqual(["ROUNDED", "SIDEBAR", "LEFT"]);
     expect(parseThemeFile({ format: "dossier-theme", version: 2, theme: look })).toEqual({
       ok: true,
-      theme: { ...look, photoShape: "CIRCLE", photoPosition: "HEADER_END" },
+      theme: { ...look, bodyAlign: "LEFT", photoShape: "CIRCLE", photoPosition: "HEADER_END" },
     });
+  });
+
+  it("keeps justified body text, and reads version 3 files without it as left-aligned", () => {
+    expect(parseThemeFile(themeFile({ ...editorial, bodyAlign: "JUSTIFIED" }))).toMatchObject({ ok: true, theme: { bodyAlign: "JUSTIFIED" } });
+    const { bodyAlign, ...look } = themeFile(editorial).theme;
+    expect(bodyAlign).toBe("LEFT");
+    expect(parseThemeFile({ format: "dossier-theme", version: 3, theme: look })).toEqual({ ok: true, theme: { ...look, bodyAlign: "LEFT" } });
   });
 
   it("refuses other files, newer versions, unknown fonts and bad colors, in plain words", () => {
     const file = themeFile(editorial);
     expect(parseThemeFile({ hello: "world" })).toEqual({ ok: false, error: "That file isn't a Dossier theme." });
     expect(parseThemeFile(null)).toEqual({ ok: false, error: "That file isn't a Dossier theme." });
-    expect(parseThemeFile({ ...file, version: 4 })).toEqual({ ok: false, error: "That theme comes from a newer version of Dossier. Update this server first." });
+    expect(parseThemeFile({ ...file, version: 5 })).toEqual({ ok: false, error: "That theme comes from a newer version of Dossier. Update this server first." });
     expect(parseThemeFile({ ...file, theme: { ...file.theme, headFont: "COMIC_SANS" } })).toEqual({
       ok: false,
       error: "That theme uses a font Dossier doesn't have (COMIC_SANS).",

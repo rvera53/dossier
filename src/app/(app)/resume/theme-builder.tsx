@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import {
   ACCENTS,
   ALIGNMENTS,
+  BODY_ALIGNMENTS,
   DATE_STYLES,
   DENSITIES,
   HEADER_STYLES,
@@ -115,6 +116,13 @@ export function ThemeBuilder({ draft, onChange, onSave, onCancel, saving }: Them
         hint={split ? "Sidebar layouts always align the header left." : undefined}
       />
       <Choices label="Header style" value={draft.headerStyle} options={options(HEADER_STYLES)} onChange={set("headerStyle")} />
+      <Choices
+        label="Body text"
+        value={draft.bodyAlign}
+        options={options(BODY_ALIGNMENTS)}
+        onChange={set("bodyAlign")}
+        hint="Justified stretches the summary, bullets and letter paragraphs to both margins, with hyphenation."
+      />
       <Choices
         label="Photo"
         value={draft.photoShape}

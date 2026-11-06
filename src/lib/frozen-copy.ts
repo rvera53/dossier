@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import {
   CustomSectionFormat,
+  BodyAlign,
   DateFormat,
   DateStyle,
   Density,
@@ -95,6 +96,7 @@ const frozenTheme = z
     accent: z.string(),
     layout: z.enum(ThemeLayout),
     align: z.enum(ThemeAlign),
+    bodyAlign: z.enum(BodyAlign).default(THEME_STYLE_DEFAULTS.bodyAlign),
     headingStyle: z.enum(HeadingStyle),
     density: z.enum(Density),
     headerStyle: z.enum(HeaderStyle).default(THEME_STYLE_DEFAULTS.headerStyle),

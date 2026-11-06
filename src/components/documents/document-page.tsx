@@ -47,6 +47,7 @@ function themeClasses(theme: ResolvedTheme) {
     theme.tintedSidebar && styles.tintedSidebar,
     theme.sideHeadings && styles.sideHeadings,
     theme.centered && styles.centered,
+    theme.justified && styles.justified,
     theme.banner && styles.banner,
     theme.timeline && styles.timeline,
     theme.heading.marker === "bar" && styles.headingBar,
@@ -126,12 +127,18 @@ export function Contact({ children }: { children: string }) {
   return <bdi dir={hasRightToLeft(children) ? undefined : "ltr"}>{children}</bdi>;
 }
 
+/** A LinkedIn profile shows as "LinkedIn" instead of its address (local change). */
+function isLinkedIn(href: string): boolean {
+  const host = new URL(href).hostname.replace(/^www\./, "");
+  return host === "linkedin.com" || host.endsWith(".linkedin.com");
+}
+
 /** A contact detail, as a link when it's an email or web address (#369): the address stays the text, for parsers. */
 export function ContactDetail({ children }: { children: string }) {
   const href = contactHref(children);
   return href ? (
     <a href={href} target="_blank" rel="noreferrer" className={styles.contactLink}>
-      <Contact>{children}</Contact>
+      <Contact>{isLinkedIn(href) ? "LinkedIn" : children}</Contact>
     </a>
   ) : (
     <Contact>{children}</Contact>

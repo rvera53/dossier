@@ -7,6 +7,7 @@ import {
   AgentCandidateStatus,
   ApplicationOrigin,
   ApplicationStatus,
+  BodyAlign,
   ChatRole,
   CustomSectionFormat,
   DateStyle,
@@ -185,6 +186,8 @@ const theme = z.object({
   accent: text,
   layout: z.enum(ThemeLayout),
   align: z.enum(ThemeAlign),
+  /** Absent before body alignment was added; left-aligned then. */
+  bodyAlign: z.enum(BodyAlign).optional(),
   headingStyle: z.enum(HeadingStyle),
   density: z.enum(Density),
   /** Absent in older files, which take the defaults. */

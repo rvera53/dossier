@@ -52,6 +52,7 @@ describe("saveTheme", () => {
     accent: "#2D6A4F",
     layout: "SPLIT",
     align: "LEFT",
+    bodyAlign: "JUSTIFIED",
     headingStyle: "RULE",
     density: "COMPACT",
     headerStyle: "BANNER",

@@ -288,6 +288,13 @@ enum ThemeAlign {
   CENTER
 }
 
+/// How a theme sets the body text: the summary, the bullets and the letter's
+/// paragraphs. Headings, dates and contact details keep their own alignment.
+enum BodyAlign {
+  LEFT
+  JUSTIFIED
+}
+
 /// How section titles look.
 enum HeadingStyle {
   /// Underlined.
@@ -355,6 +362,7 @@ model Theme {
   accent        String
   layout        ThemeLayout   @default(SINGLE)
   align         ThemeAlign    @default(LEFT)
+  bodyAlign     BodyAlign     @default(LEFT)
   headingStyle  HeadingStyle  @default(PLAIN)
   density       Density       @default(REGULAR)
   headerStyle   HeaderStyle   @default(PLAIN)

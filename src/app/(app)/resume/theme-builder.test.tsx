@@ -40,6 +40,8 @@ describe("ThemeBuilder", () => {
     ]);
     expect(within(group("Header")).getByRole("radio", { name: "Left" })).toBeChecked();
     expect(within(group("Header style")).getByRole("radio", { name: "Plain" })).toBeChecked();
+    expect(within(group("Body text")).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Left", "Justified"]);
+    expect(within(group("Body text")).getByRole("radio", { name: "Left" })).toBeChecked();
     expect(within(group("Section titles")).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
       "Underlined",
       "Small caps",
@@ -135,6 +137,8 @@ describe("ThemeBuilder", () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ accent: "#6b4f8a", name: "My theme" }));
     await userEvent.click(within(group("Spacing")).getByRole("radio", { name: "Airy" }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ density: "AIRY" }));
+    await userEvent.click(within(group("Body text")).getByRole("radio", { name: "Justified" }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ bodyAlign: "JUSTIFIED" }));
   });
 
   it("left-aligns sidebar layouts", () => {

@@ -278,6 +278,16 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * Justified body text: the summary, the bullets and the letter's paragraphs.
+ * Hyphenation (in the page's language) keeps the gaps between words small;
+ * headings, dates, contact details and the sidebar keep their alignment.
+ */
+.justified :is(.summary, .bullets li, .paragraph) {
+  text-align: justify;
+  hyphens: auto;
+}
+
 .references {
   display: grid;
   grid-template-columns: 1fr 1fr;

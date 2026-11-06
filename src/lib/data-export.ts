@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { PrismaClient } from "@/generated/prisma/client";
-import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, SentVia, SidebarStyle, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
+import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, BodyAlign, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, SentVia, SidebarStyle, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
 import { SCORER_KEY_SETTINGS } from "@/lib/scoring/scorers";
 import { decryptApiKey } from "@/lib/ai/api-key";
 import { agentSearchInputSchema, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
@@ -201,6 +201,8 @@ const theme = z.object({
   accent: text,
   layout: z.enum(ThemeLayout),
   align: z.enum(ThemeAlign),
+  /** Absent before body alignment was added; left-aligned then. */
+  bodyAlign: z.enum(BodyAlign).optional(),
   headingStyle: z.enum(HeadingStyle),
   density: z.enum(Density),
   /** Absent in older files, which take the defaults. */

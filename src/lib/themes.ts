@@ -1,4 +1,5 @@
 import {
+  BodyAlign,
   DateStyle,
   Density,
   HeaderStyle,
@@ -28,6 +29,8 @@ export type ThemeData = {
   accent: string;
   layout: ThemeLayout;
   align: ThemeAlign;
+  /** Body text left-aligned or justified. */
+  bodyAlign: BodyAlign;
   headingStyle: HeadingStyle;
   density: Density;
   headerStyle: HeaderStyle;
@@ -40,6 +43,7 @@ export type ThemeData = {
 
 /** What a theme that doesn't say otherwise has: the look of the first six built-ins. */
 export const THEME_STYLE_DEFAULTS = {
+  bodyAlign: BodyAlign.LEFT,
   headerStyle: HeaderStyle.PLAIN,
   sidebarStyle: SidebarStyle.PLAIN,
   dateStyle: DateStyle.INLINE,
@@ -233,6 +237,11 @@ export const ALIGNMENTS: Record<ThemeAlign, { label: string }> = {
   [ThemeAlign.CENTER]: { label: "Centered" },
 };
 
+export const BODY_ALIGNMENTS: Record<BodyAlign, { label: string }> = {
+  [BodyAlign.LEFT]: { label: "Left" },
+  [BodyAlign.JUSTIFIED]: { label: "Justified" },
+};
+
 export const HEADER_STYLES: Record<HeaderStyle, { label: string }> = {
   [HeaderStyle.PLAIN]: { label: "Plain" },
   [HeaderStyle.BANNER]: { label: "Banner" },
@@ -295,6 +304,7 @@ export function resolveTheme(theme: ThemeData, layout: ThemeLayout = theme.layou
     sideHeadings: layout === ThemeLayout.SIDE_HEADINGS,
     // Sidebar layouts always align the header left.
     centered: !split && theme.align === ThemeAlign.CENTER,
+    justified: theme.bodyAlign === BodyAlign.JUSTIFIED,
     banner: theme.headerStyle === HeaderStyle.BANNER,
     timeline: theme.dateStyle === DateStyle.TIMELINE,
     photo: {

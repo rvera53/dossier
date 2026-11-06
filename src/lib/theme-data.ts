@@ -13,6 +13,7 @@ export const THEME_FIELDS = {
   accent: true,
   layout: true,
   align: true,
+  bodyAlign: true,
   headingStyle: true,
   density: true,
   headerStyle: true,

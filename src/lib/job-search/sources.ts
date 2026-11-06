@@ -104,6 +104,7 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: "Jobs by Himalayas",
     attributionLink: { home: "https://himalayas.app", local: /^himalayas\.app$/ },
     countries: null,
+    radius: false,
   },
   REMOTIVE: {
     name: "Remotive",
@@ -115,6 +116,7 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: "Jobs by Remotive",
     attributionLink: { home: "https://remotive.com", local: /^remotive\.com$/ },
     countries: null,
+    radius: false,
   },
   JOBICY: {
     name: "Jobicy",
@@ -126,6 +128,7 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: "Jobs by Jobicy",
     attributionLink: { home: "https://jobicy.com", local: /^jobicy\.com$/ },
     countries: null,
+    radius: false,
   },
   WEWORKREMOTELY: {
     name: "We Work Remotely",
@@ -136,6 +139,7 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: "Jobs by We Work Remotely",
     attributionLink: { home: "https://weworkremotely.com", local: /^weworkremotely\.com$/ },
     countries: null,
+    radius: false,
   },
   LINKEDIN: {
     name: "LinkedIn",
@@ -146,6 +150,7 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: null,
     attributionLink: null,
     countries: null,
+    radius: false,
   },
 };
 

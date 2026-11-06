@@ -23,8 +23,10 @@ describe("ResumeDocument", () => {
   it("puts contact details in the header of single-column layouts", () => {
     render(<ResumeDocument theme={theme("editorial")} profile={profile} paper="A4" today={today} />);
     expect(screen.getByText("jane.doe@example.com").parentElement?.textContent).toBe(
-      "jane.doe@example.com  ·  +31 6 1234 5678  ·  Rotterdam, Netherlands  ·  example.com  ·  linkedin.com/in/janedoe-example",
+      "jane.doe@example.com  ·  +31 6 1234 5678  ·  Rotterdam, Netherlands  ·  example.com  ·  LinkedIn",
     );
+    expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", "https://linkedin.com/in/janedoe-example");
+    expect(screen.getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://example.com");
     expect(sectionTitles()).toEqual(["Profile", "Experience", "Projects", "Education", "Certifications", "Publications", "Skills", "Languages"]);
   });
 

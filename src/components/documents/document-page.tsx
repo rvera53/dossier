@@ -46,6 +46,7 @@ function themeClasses(theme: ResolvedTheme) {
     theme.tintedSidebar && styles.tintedSidebar,
     theme.sideHeadings && styles.sideHeadings,
     theme.centered && styles.centered,
+    theme.justified && styles.justified,
     theme.banner && styles.banner,
     theme.timeline && styles.timeline,
     theme.heading.marker === "bar" && styles.headingBar,
@@ -125,6 +126,31 @@ export function Contact({ children }: { children: string }) {
   return <bdi dir={hasRightToLeft(children) ? undefined : "ltr"}>{children}</bdi>;
 }
 
+/**
+ * Where a contact detail links, when it's a web address ("raulvera.it.com",
+ * "https://www.linkedin.com/in/…"), and what it shows: a LinkedIn profile
+ * shows as "LinkedIn", other addresses as they're written. Null for the rest.
+ */
+export function contactLink(item: string): { href: string; label: string } | null {
+  const text = item.trim();
+  if (/\s|@/.test(text) || !/^(?:https?:\/\/)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/?#]\S*)?$/u.test(text)) return null;
+  const href = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  if (!URL.canParse(href)) return null;
+  const host = new URL(href).hostname.replace(/^www\./, "");
+  return { href, label: host === "linkedin.com" || host.endsWith(".linkedin.com") ? "LinkedIn" : text };
+}
+
+/** A contact detail, linked when it's a web address. */
+export function ContactItem({ children }: { children: string }) {
+  const link = contactLink(children);
+  if (!link) return <Contact>{children}</Contact>;
+  return (
+    <a href={link.href} target="_blank" rel="noreferrer" className={styles.contactLink}>
+      <Contact>{link.label}</Contact>
+    </a>
+  );
+}
+
 /** Contact details on one line, separated by "  ·  ". */
 export function ContactLine({ items }: { items: string[] }) {
   return (
@@ -132,7 +158,7 @@ export function ContactLine({ items }: { items: string[] }) {
       {items.map((item, index) => (
         <Fragment key={index}>
           {index > 0 && CONTACT_SEPARATOR}
-          <Contact>{item}</Contact>
+          <ContactItem>{item}</ContactItem>
         </Fragment>
       ))}
     </p>

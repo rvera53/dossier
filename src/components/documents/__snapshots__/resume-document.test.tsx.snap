@@ -41,17 +41,31 @@ exports[`ResumeDocument > renders the demo profile in Atlas 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -511,17 +525,31 @@ exports[`ResumeDocument > renders the demo profile in Chronicle 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -981,17 +1009,31 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -1470,18 +1512,32 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
             </bdi>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://example.com"
+              rel="noreferrer"
+              target="_blank"
             >
-              example.com
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                example.com
+              </bdi>
+            </a>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://linkedin.com/in/janedoe-example"
+              rel="noreferrer"
+              target="_blank"
             >
-              linkedin.com/in/janedoe-example
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                LinkedIn
+              </bdi>
+            </a>
           </li>
         </ul>
       </section>
@@ -1940,17 +1996,31 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -2410,17 +2480,31 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -2899,18 +2983,32 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
             </bdi>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://example.com"
+              rel="noreferrer"
+              target="_blank"
             >
-              example.com
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                example.com
+              </bdi>
+            </a>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://linkedin.com/in/janedoe-example"
+              rel="noreferrer"
+              target="_blank"
             >
-              linkedin.com/in/janedoe-example
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                LinkedIn
+              </bdi>
+            </a>
           </li>
         </ul>
       </section>
@@ -3369,17 +3467,31 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -3858,18 +3970,32 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
             </bdi>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://example.com"
+              rel="noreferrer"
+              target="_blank"
             >
-              example.com
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                example.com
+              </bdi>
+            </a>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://linkedin.com/in/janedoe-example"
+              rel="noreferrer"
+              target="_blank"
             >
-              linkedin.com/in/janedoe-example
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                LinkedIn
+              </bdi>
+            </a>
           </li>
         </ul>
       </section>
@@ -4328,17 +4454,31 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
         Rotterdam, Netherlands
       </bdi>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://example.com"
+        rel="noreferrer"
+        target="_blank"
       >
-        example.com
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          example.com
+        </bdi>
+      </a>
         ·  
-      <bdi
-        dir="ltr"
+      <a
+        class="_contactLink_fa1ef7"
+        href="https://linkedin.com/in/janedoe-example"
+        rel="noreferrer"
+        target="_blank"
       >
-        linkedin.com/in/janedoe-example
-      </bdi>
+        <bdi
+          dir="ltr"
+        >
+          LinkedIn
+        </bdi>
+      </a>
     </p>
   </header>
   <div
@@ -5192,18 +5332,32 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
             </bdi>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://example.com"
+              rel="noreferrer"
+              target="_blank"
             >
-              example.com
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                example.com
+              </bdi>
+            </a>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://linkedin.com/in/janedoe-example"
+              rel="noreferrer"
+              target="_blank"
             >
-              linkedin.com/in/janedoe-example
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                LinkedIn
+              </bdi>
+            </a>
           </li>
         </ul>
       </section>
@@ -5306,18 +5460,32 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
             </bdi>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://example.com"
+              rel="noreferrer"
+              target="_blank"
             >
-              example.com
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                example.com
+              </bdi>
+            </a>
           </li>
           <li>
-            <bdi
-              dir="ltr"
+            <a
+              class="_contactLink_fa1ef7"
+              href="https://linkedin.com/in/janedoe-example"
+              rel="noreferrer"
+              target="_blank"
             >
-              linkedin.com/in/janedoe-example
-            </bdi>
+              <bdi
+                dir="ltr"
+              >
+                LinkedIn
+              </bdi>
+            </a>
           </li>
         </ul>
       </section>

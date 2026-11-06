@@ -11,7 +11,7 @@ import { customKey, DEFAULT_SECTION_LAYOUT, inSidebar, sectionHeading, type Sect
 import { skillLine } from "@/lib/skill-groups";
 import { PHOTO_SHAPES, resolveTheme, type ThemeData } from "@/lib/themes";
 
-import { Contact, ContactLine, DocumentPage, DocumentSection, plainUnit, type UnitRenderer } from "./document-page";
+import { Contact, ContactItem, ContactLine, DocumentPage, DocumentSection, plainUnit, type UnitRenderer } from "./document-page";
 import styles from "./document.module.css";
 
 type ResumeDocumentProps = ResumeOptions & {
@@ -94,7 +94,7 @@ export function ResumeDocument({ theme, profile, paper, layout, sections = DEFAU
         <ul className={styles.contactList}>
           {content.contacts.map((item, index) => (
             <li key={index}>
-              <Contact>{item}</Contact>
+              <ContactItem>{item}</ContactItem>
             </li>
           ))}
         </ul>

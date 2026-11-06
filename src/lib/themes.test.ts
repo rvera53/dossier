@@ -29,6 +29,11 @@ describe("resolveTheme", () => {
     expect(resolveTheme({ ...classic, layout: "SPLIT" })).toMatchObject({ split: true, centered: false });
   });
 
+  it("justifies the body text only when the theme says so", () => {
+    expect(BUILT_IN_THEMES.every((entry) => !resolveTheme(entry).justified)).toBe(true);
+    expect(resolveTheme({ ...theme("classic"), bodyAlign: "JUSTIFIED" })).toMatchObject({ justified: true, centered: true });
+  });
+
   it("lets a layout override the theme's", () => {
     expect(resolveTheme(theme("modern"), "SINGLE").split).toBe(false);
     expect(resolveTheme(theme("editorial"), "SPLIT").split).toBe(true);

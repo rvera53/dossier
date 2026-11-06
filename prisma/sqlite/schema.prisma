@@ -292,6 +292,13 @@ enum ThemeAlign {
   CENTER
 }
 
+/// How a theme sets the body text: the summary, the bullets and the letter's
+/// paragraphs. Headings, dates and contact details keep their own alignment.
+enum BodyAlign {
+  LEFT
+  JUSTIFIED
+}
+
 /// How section titles look.
 enum HeadingStyle {
   /// Underlined.
@@ -359,6 +366,7 @@ model Theme {
   accent        String
   layout        ThemeLayout   @default(SINGLE)
   align         ThemeAlign    @default(LEFT)
+  bodyAlign     BodyAlign     @default(LEFT)
   headingStyle  HeadingStyle  @default(PLAIN)
   density       Density       @default(REGULAR)
   headerStyle   HeaderStyle   @default(PLAIN)
@@ -658,12 +666,18 @@ model Note {
 
 // ─── Job search (E14) ────────────────────────────────────────────────────────
 
-/// The job sources Find jobs can search (E14-1 to E14-3).
+/// The job sources Find jobs can search (E14-1 to E14-3), and the remote
+/// job boards and LinkedIn added after them.
 enum PostingSource {
   JSEARCH
   ADZUNA
   ARBEITSAGENTUR
   FREEHIRE
+  REMOTIVE
+  JOBICY
+  WEWORKREMOTELY
+  HIMALAYAS
+  LINKEDIN
 }
 
 /// A posting from Find jobs that the user kept (E14-5): saved, dismissed, or

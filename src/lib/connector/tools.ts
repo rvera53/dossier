@@ -22,6 +22,7 @@ import { foundFromPosting, storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { withoutSectionsOff } from "@/lib/resume-sections";
+import { recordConnectorUse } from "@/lib/usage-data";
 import { loadSettings } from "@/lib/settings-data";
 import { statusInfo } from "@/lib/status";
 import { applyStatusChange } from "@/lib/status-changes";
@@ -145,6 +146,16 @@ export function createDossierServer(origin: string): McpServer {
         "Nothing is ever sent for the user: drafts wait in Dossier for them to review and download as PDFs.",
     },
   );
+
+  // Local change: each call that's answered counts on the Usage screen;
+  // save_job_scores counts its postings itself.
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: unknown, handler: (...args: unknown[]) => Promise<CallToolResult>) =>
+    register(name, config as never, (async (...args: unknown[]) => {
+      const result = await handler(...args);
+      if (!result.isError && name !== "save_job_scores") await recordConnectorUse(name);
+      return result;
+    }) as never)) as typeof server.registerTool;
 
   server.registerTool(
     "get_profile",
@@ -284,6 +295,7 @@ export function createDossierServer(origin: string): McpServer {
         await saveScore(posting, fit, WRITTEN_IN_CLAUDE);
         saved.push({ number: entry.number, posting_id: entry.posting_id, title: posting.title, score: fit.score, band: fitBand(fit.score) });
       }
+      await recordConnectorUse("save_job_scores", saved.length);
       return text({ saved, not_found: missing.length > 0 ? missing : undefined, link: linkTo(search_id ? `/jobs?search=${search_id}` : "/jobs?view=saved") });
     },
   );

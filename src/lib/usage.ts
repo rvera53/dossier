@@ -22,6 +22,31 @@ export const USAGE_TASKS = [
 
 export type UsageTask = (typeof USAGE_TASKS)[number]["task"];
 
+/**
+ * Local change: what Claude did through the connector, in the order the
+ * screen lists it. The prompts are the ones Dossier made for a chat; the
+ * rest are the connector's tools, each counted when it answered.
+ */
+export const CONNECTOR_TASKS = [
+  { tools: ["handoff-score"], label: "Score prompts", hint: "Score with Claude, in Find jobs and New application" },
+  { tools: ["save_job_scores"], label: "Postings scored", hint: "Scores Claude saved, one per posting" },
+  { tools: ["handoff-write"], label: "Write prompts", hint: "Write it with Claude, wherever you start it" },
+  { tools: ["save_application", "draft_application"], label: "Applications saved", hint: "Resumes and letters Claude wrote and saved" },
+  { tools: ["search_jobs", "more_jobs"], label: "Searches", hint: "Job searches and more results" },
+  { tools: ["get_posting"], label: "Postings read", hint: "A posting's whole text" },
+  { tools: ["get_profile"], label: "Profile reads", hint: "Your profile, to score or write from" },
+  { tools: ["list_applications", "get_application", "check_draft", "set_application_status"], label: "Applications looked at or moved", hint: "Reading applications and changing their status" },
+] as const;
+
+export type ConnectorRow = { label: string; hint: string; count: number };
+
+/** A row for each kind of connector work, in its usual order, and how much there was in all. */
+export function connectorFigures(counts: { tool: string; count: number }[]): { rows: ConnectorRow[]; total: number } {
+  const byTool = new Map(counts.map(({ tool, count }) => [tool, count]));
+  const rows = CONNECTOR_TASKS.map(({ tools, label, hint }) => ({ label, hint, count: tools.reduce((total, tool) => total + (byTool.get(tool) ?? 0), 0) }));
+  return { rows, total: rows.reduce((total, row) => total + row.count, 0) };
+}
+
 /** The tokens one answer used, as its server counted them; null where it didn't say. */
 export type TokenCount = { input: number | null; output: number | null };
 

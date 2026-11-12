@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { usageFigures } from "@/lib/usage";
+import { connectorFigures, usageFigures } from "@/lib/usage";
 
 import { UsageScreen } from "./usage-screen";
 
@@ -48,5 +48,23 @@ describe("UsageScreen (#290)", () => {
     render(<UsageScreen figures={usageFigures([])} period="all" countingSince={null} />);
     expect(screen.getByText("Nothing counted yet. Every AI request counts from now on.")).toBeInTheDocument();
     expect(cells("All tasks")).toEqual(["0", "0", "0", "0"]);
+  });
+
+  it("shows what Claude did through the connector, by kind, with the sum (local change)", () => {
+    const connector = { ...connectorFigures([{ tool: "save_job_scores", count: 3 }, { tool: "handoff-score", count: 2 }, { tool: "search_jobs", count: 1 }, { tool: "more_jobs", count: 1 }]), countingSince: new Date("2026-11-12T09:00:00Z") };
+    render(<UsageScreen figures={figures} period="30d" countingSince={null} connector={connector} timeZone="UTC" />);
+    const table = screen.getByRole("table", { name: "Work through Claude, last 30 days" });
+    const count = (label: string) => within(within(table).getByRole("rowheader", { name: new RegExp(`^${label}`) }).closest("tr")!).getByRole("cell").textContent;
+    expect(count("Postings scored")).toBe("3");
+    expect(count("Score prompts")).toBe("2");
+    expect(count("Searches")).toBe("2");
+    expect(count("Profile reads")).toBe("0");
+    expect(count("All of it")).toBe("7");
+    expect(screen.getByText(/^Counting since Thu 12 Nov\.$/)).toBeInTheDocument();
+  });
+
+  it("says nothing's counted through Claude yet", () => {
+    render(<UsageScreen figures={figures} period="30d" countingSince={null} connector={{ ...connectorFigures([]), countingSince: null }} timeZone="UTC" />);
+    expect(screen.getByText(/Everything Claude does through the connector counts from now on/)).toBeInTheDocument();
   });
 });

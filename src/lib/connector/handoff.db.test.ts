@@ -84,4 +84,11 @@ describe("handing work to Claude chat (#221)", () => {
     await handOffPastedForScore({ text: "Another posting ", url: "" });
     expect(await prisma().posting.count({ where: { source: "PASTED" } })).toBe(2);
   });
+
+  it("counts each prompt it makes for the Usage screen (local change)", async () => {
+    await handOffPastedForScore({ text: "Mac Admin", url: "" });
+    await handOffPastedPosting({ text: "Mac Admin", url: "" });
+    const rows = await prisma().connectorUsage.findMany({ orderBy: { createdAt: "asc" } });
+    expect(rows.map(({ tool }) => tool)).toEqual(["handoff-score", "handoff-write"]);
+  });
 });

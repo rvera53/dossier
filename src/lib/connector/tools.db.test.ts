@@ -219,4 +219,17 @@ describe("the Claude connector's tools (#221)", () => {
     await tool("save_job_scores", { scores: [{ posting_id: searched.id, score: 50, reasons: ["?"], title: "Other" }] });
     expect((await prisma().posting.findUniqueOrThrow({ where: { id: searched.id } })).title).toBe("Design Lead");
   });
+
+  it("counts what Claude did for the Usage screen: each answered call, and each posting scored (local change)", async () => {
+    const one = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u1", title: "A" } });
+    const two = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u2", title: "B" } });
+    await tool("get_profile", {});
+    await tool("save_job_scores", { scores: [{ posting_id: one.id, score: 70, reasons: ["?"] }, { posting_id: two.id, score: 60, reasons: ["?"] }, { posting_id: "gone", score: 1, reasons: ["?"] }] });
+    await tool("check_draft", { draft_id: "nope" });
+    const rows = await prisma().connectorUsage.findMany({ orderBy: { createdAt: "asc" } });
+    expect(rows.map(({ tool, count }) => ({ tool, count }))).toEqual([
+      { tool: "get_profile", count: 1 },
+      { tool: "save_job_scores", count: 2 },
+    ]);
+  });
 });

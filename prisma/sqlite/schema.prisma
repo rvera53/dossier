@@ -1081,3 +1081,16 @@ model AiUsage {
 
   @@index([createdAt])
 }
+
+/// Local change: what Claude did through the connector, for the Usage
+/// screen. Dossier never sees the chat's tokens, only the calls it answers.
+model ConnectorUsage {
+  id        String   @id @default(cuid())
+  /// The tool, e.g. "save_job_scores", or "handoff-score" for a prompt Dossier made.
+  tool      String
+  /// How many it was about: postings scored in one call; 1 otherwise.
+  count     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

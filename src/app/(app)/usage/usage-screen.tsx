@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/cn";
 import { DASHBOARD_PERIODS, type DashboardPeriod } from "@/lib/dashboard";
 import { formatDay } from "@/lib/dates";
-import type { TokenSum, UsageFigures, UsageTotals } from "@/lib/usage";
+import type { ConnectorRow, TokenSum, UsageFigures, UsageTotals } from "@/lib/usage";
 
 import { PeriodFilter, PeriodScoped } from "../period-filter";
 
@@ -14,12 +14,15 @@ export function UsageScreen({
   figures,
   period,
   countingSince,
+  connector,
   timeZone,
 }: {
   figures: UsageFigures;
   period: DashboardPeriod;
   /** The first request counted, ever; null before there was one. */
   countingSince: Date | null;
+  /** Local change: what Claude did through the connector; missing where nothing loads it. */
+  connector?: { rows: ConnectorRow[]; total: number; countingSince: Date | null };
   timeZone?: string;
 }) {
   const within = DASHBOARD_PERIODS.find((entry) => entry.value === period)?.label.toLowerCase();
@@ -72,9 +75,65 @@ export function UsageScreen({
             {countingSince ? `Counting since ${formatDay(countingSince, timeZone)}.` : "Nothing counted yet. Every AI request counts from now on."}
             {unreported && " “Not reported” means the server didn't say how many tokens a request used."}
           </p>
+          {connector && <ThroughClaude {...connector} within={within} timeZone={timeZone} />}
         </PeriodScoped>
       </PeriodFilter>
     </>
+  );
+}
+
+/**
+ * Local change: what Claude did through the connector. Claude's chats run on
+ * the user's own Claude plan, so Dossier only sees the calls, not tokens.
+ */
+function ThroughClaude({ rows, total, countingSince, within, timeZone }: { rows: ConnectorRow[]; total: number; countingSince: Date | null; within?: string; timeZone?: string }) {
+  const cell = (count: number, strong?: boolean) => cn("w-[124px] py-3 pr-5 text-right align-top text-sm tabular-nums", count === 0 && "text-muted", strong && "font-medium");
+  return (
+    <section aria-labelledby="through-claude" className="mt-6 flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <h2 id="through-claude" className="text-field font-medium">
+          Through Claude
+        </h2>
+        <p className="text-meta text-muted">What Claude did through your Dossier connector. Its chats run on your own Claude plan, so their tokens show in Claude, not here.</p>
+      </div>
+      <div className="relative overflow-x-auto rounded-panel border border-line-card bg-card">
+        <table className="w-full min-w-[480px] border-collapse text-left">
+          <caption className="sr-only">Work through Claude, {within}</caption>
+          <thead>
+            <tr className="border-b border-line">
+              <th scope="col" className={cn(head, "pl-5")}>
+                Task
+              </th>
+              <th scope="col" className={cn(head, "w-[124px] text-right")}>
+                Count
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label} className="border-b border-line">
+                <th scope="row" className="py-3 pr-5 pl-5 text-left align-top font-normal">
+                  <span className="block text-field font-medium">{row.label}</span>
+                  <span className="block text-meta text-muted">{row.hint}</span>
+                </th>
+                <td className={cell(row.count)}>{number(row.count)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" className="py-3 pr-5 pl-5 text-left align-top text-field font-medium">
+                All of it
+              </th>
+              <td className={cell(total, true)}>{number(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-meta text-muted">
+        {countingSince ? `Counting since ${formatDay(countingSince, timeZone)}.` : "Nothing counted yet. Everything Claude does through the connector counts from now on."}
+      </p>
+    </section>
   );
 }
 

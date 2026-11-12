@@ -7,7 +7,7 @@ import { countryName } from "./countries";
 import { jobSearchError } from "./errors";
 import { BROWSER_USER_AGENT, requestText } from "./http";
 import { POSTED_WITHIN, type FoundPosting, type SearchPage, type SearchQuery } from "./search";
-import { htmlText, plainText } from "./text";
+import { htmlText, matchesKeywords, plainText } from "./text";
 
 // LinkedIn's public job search, the pages it shows visitors who aren't
 // signed in: free and without a key, but not an API. The cards only have
@@ -74,20 +74,53 @@ async function searchPage(query: SearchQuery, _credentials: Record<string, never
     seen.add(posting.externalId);
     postings.push(posting);
   }
+  if (!(await realMatches(query.keywords, postings, context))) return { postings: [], next: null };
   return { postings, next: cards.length >= PAGE_SIZE ? `start:${start + cards.length}` : null };
+}
+
+// When it has few real matches, LinkedIn's guest search drops the keywords
+// and fills the page with unrelated postings ("jamf" in Mexico gives a page
+// of Salesforce roles that never mention Jamf), still claiming 1,000+
+// results. A page counts as real when a card has the keywords in its title
+// or company, or else when one of the first postings has them in its text;
+// those texts are kept, so opening them costs nothing later. When the check
+// can't be made (LinkedIn turns the request away), the page stays.
+const SAMPLE = 2;
+
+async function realMatches(keywords: string, postings: FoundPosting[], context: RequestContext): Promise<boolean> {
+  if (postings.length === 0 || postings.some((posting) => matchesKeywords(keywords, [posting.title, posting.company]))) return true;
+  let read = 0;
+  for (const posting of postings.slice(0, SAMPLE)) {
+    let text: string | null;
+    try {
+      text = await postingText(posting.externalId, context);
+    } catch {
+      return true;
+    }
+    // No text is a page Dossier can't read (LinkedIn answers a bot check instead), so it proves nothing.
+    if (!text) continue;
+    read++;
+    posting.description = text;
+    posting.complete = true;
+    // Every word anywhere, not as a phrase: "jamf admin" fits a posting that asks for Jamf and admin rights.
+    if (matchesKeywords(keywords, [posting.title, posting.company, text])) return true;
+  }
+  return read === 0;
+}
+
+// The posting's guest page, which holds its whole text.
+async function postingText(externalId: string, context: RequestContext): Promise<string | null> {
+  const url = new URL(`${context.baseUrl ?? BASE}/jobPosting/${encodeURIComponent(externalId)}`);
+  const page = parse(await requestText("LINKEDIN", url, { headers: HEADERS, signal: context.signal }));
+  const description = page.querySelector(".show-more-less-html__markup") ?? page.querySelector(".description__text");
+  const text = htmlText(description?.innerHTML).slice(0, 100_000);
+  return text || null;
 }
 
 export const linkedin: JobSourceAdapter<"LINKEDIN"> = {
   source: "LINKEDIN",
   search: searchPage,
-  // The posting's guest page, which holds its whole text.
-  details: async (posting, _credentials, context = {}) => {
-    const url = new URL(`${context.baseUrl ?? BASE}/jobPosting/${encodeURIComponent(posting.externalId)}`);
-    const page = parse(await requestText("LINKEDIN", url, { headers: HEADERS, signal: context.signal }));
-    const description = page.querySelector(".show-more-less-html__markup") ?? page.querySelector(".description__text");
-    const text = htmlText(description?.innerHTML).slice(0, 100_000);
-    return text || null;
-  },
+  details: (posting, _credentials, context = {}) => postingText(posting.externalId, context),
   test: async (credentials, context) => {
     await searchPage({ keywords: "developer", place: "", country: "us", radiusKm: 25, remoteOnly: false, postedWithin: "any" }, credentials, null, context);
   },

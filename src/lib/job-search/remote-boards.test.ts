@@ -197,13 +197,13 @@ describe("LinkedIn", () => {
   });
 
   it("reads the cards, incomplete, and pages on while pages are full", async () => {
-    stubFetch(() => html(Array.from({ length: 10 }, (_, index) => card(String(index + 1), `Role ${index + 1}`)).join("")));
+    stubFetch(() => html(Array.from({ length: 10 }, (_, index) => card(String(index + 1), `Jamf Admin ${index + 1}`)).join("")));
     const page = await linkedin.search(query, none, null);
     expect(page.next).toBe("start:10");
     expect(page.postings[0]).toEqual({
       source: "LINKEDIN",
       externalId: "1",
-      title: "Role 1",
+      title: "Jamf Admin 1",
       company: "Acme",
       place: "Querétaro, Mexico",
       remote: null,
@@ -221,6 +221,31 @@ describe("LinkedIn", () => {
     expect(await linkedin.search(query, none, null)).toEqual({ postings: [], next: null });
     stubFetch(() => html("<ul><li>Sign in to see more</li></ul>"));
     await expect(linkedin.search(query, none, null)).rejects.toMatchObject({ problem: "changed" });
+  });
+
+  const posting = (text: string) => html(`<div class="description__text"><div class="show-more-less-html__markup"><p>${text}</p></div></div>`);
+  const fullPage = (title: string) => html(Array.from({ length: 10 }, (_, index) => card(String(index + 1), title)).join(""));
+
+  it("drops a page LinkedIn filled with postings that never mention the keywords", async () => {
+    const requests = stubFetch((request) => (request.url.pathname.includes("/jobPosting/") ? posting("Salesforce Developer, Apex and Lightning.") : fullPage("Salesforce Developer")));
+    expect(await linkedin.search(query, none, null)).toEqual({ postings: [], next: null });
+    expect(requests.map((request) => request.url.pathname.split("/").pop())).toEqual(["search", "1", "2"]);
+  });
+
+  it("keeps a page whose postings have the keywords only in their text, with the texts it read", async () => {
+    stubFetch((request) => (request.url.pathname.includes("/jobPosting/") ? posting("Own Jamf Pro and help admins.") : fullPage("Senior Systems Engineer")));
+    const page = await linkedin.search(query, none, null);
+    expect(page.postings).toHaveLength(10);
+    expect(page.next).toBe("start:10");
+    expect(page.postings[0]).toMatchObject({ description: "Own Jamf Pro and help admins.", complete: true });
+    expect(page.postings[2]).toMatchObject({ description: "", complete: false });
+  });
+
+  it("keeps the page when LinkedIn turns the check away or answers it with a bot check", async () => {
+    stubFetch((request) => (request.url.pathname.includes("/jobPosting/") ? new Response("", { status: 429 }) : fullPage("Senior Systems Engineer")));
+    expect((await linkedin.search(query, none, null)).postings).toHaveLength(10);
+    stubFetch((request) => (request.url.pathname.includes("/jobPosting/") ? html('<html><head><meta http-equiv="refresh" content="1;url=https://www.linkedin.com" /></head></html>') : fullPage("Senior Systems Engineer")));
+    expect((await linkedin.search(query, none, null)).postings).toHaveLength(10);
   });
 
   it("fetches the whole text from the posting's guest page", async () => {

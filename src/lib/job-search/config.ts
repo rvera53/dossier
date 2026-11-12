@@ -159,6 +159,7 @@ export function credentialsFor<S extends JobSource>(config: JobSearchConfig, sou
     case "JOBICY":
     case "WEWORKREMOTELY":
     case "LINKEDIN":
+    case "PASTED":
       return {} as SourceCredentials[S];
   }
 }

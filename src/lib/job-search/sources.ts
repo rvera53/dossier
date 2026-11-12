@@ -57,6 +57,19 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     countries: null,
     radius: true,
   },
+  // Local change: not a search source. A posting pasted or fetched in New
+  // application, kept in Saved so Claude can score it there.
+  PASTED: {
+    name: "Pasted",
+    description: "A posting pasted or fetched in New application.",
+    tag: "Pasted in New application",
+    keyUrl: null,
+    quotaPeriod: null,
+    attribution: null,
+    attributionLink: null,
+    countries: null,
+    radius: false,
+  },
   ADZUNA: {
     name: "Adzuna",
     description: "Adzuna's own job index in 19 countries. It only shares the start of each posting.",

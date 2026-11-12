@@ -9,7 +9,7 @@ import { addSkill } from "../profile/actions";
 
 import { cancel } from "@/lib/jobs/actions";
 
-import { createApplication, fetchPostingText, handOffToClaude, startReadingPosting, startScoringPosting, startWritingDocuments } from "./actions";
+import { createApplication, fetchPostingText, handOffToClaude, scoreWithClaude, startReadingPosting, startScoringPosting, startWritingDocuments } from "./actions";
 import { NewApplication } from "./new-application";
 
 vi.mock("./actions", () => ({
@@ -19,6 +19,7 @@ vi.mock("./actions", () => ({
   createApplication: vi.fn(),
   fetchPostingText: vi.fn(),
   handOffToClaude: vi.fn(),
+  scoreWithClaude: vi.fn(),
 }));
 vi.mock("../profile/actions", () => ({ addSkill: vi.fn(async ({ name }: { name: string }) => ({ ok: true, data: { skill: { id: "s9", name }, added: true } })) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
@@ -131,7 +132,7 @@ describe("the paste step (E7-1)", () => {
     await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
     await userEvent.type(screen.getByLabelText(/^Link to the posting/), "https://jobs.example/1");
     await userEvent.click(screen.getByRole("button", { name: "Write it with Claude →" }));
-    expect(handOffToClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "https://jobs.example/1" });
+    expect(handOffToClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "https://jobs.example/1", postingId: null });
     const dialog = await screen.findByRole("dialog", { name: "Write it with Claude" });
     expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Write paste 1");
     expect(copyText).toHaveBeenCalledWith("Write paste 1");
@@ -139,6 +140,24 @@ describe("the paste step (E7-1)", () => {
     expect(open).not.toHaveBeenCalled();
     expect(startReadingPosting).not.toHaveBeenCalled();
     open.mockRestore();
+  });
+
+  it("has Claude score the posting first, with the score kept in Saved (local change)", async () => {
+    vi.mocked(handOffToClaude).mockClear();
+    vi.mocked(scoreWithClaude).mockResolvedValue({ ok: true, data: { url: `https://claude.ai/new?q=${encodeURIComponent("Score posting 1")}` } });
+    render(<NewApplication {...props} aiReady={false} writeInClaude />);
+    await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
+    await userEvent.click(screen.getByRole("button", { name: "Score it with Claude" }));
+    expect(scoreWithClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "" });
+    const dialog = await screen.findByRole("dialog", { name: "Score it with Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Score posting 1");
+    expect(within(dialog).getByText(/find it in Find jobs → Saved with its score/)).toBeInTheDocument();
+    expect(handOffToClaude).not.toHaveBeenCalled();
+  });
+
+  it("offers Score it with Claude only when Claude does the writing", () => {
+    render(<NewApplication {...props} />);
+    expect(screen.queryByRole("button", { name: "Score it with Claude" })).toBeNull();
   });
 });
 

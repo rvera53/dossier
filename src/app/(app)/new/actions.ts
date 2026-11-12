@@ -7,7 +7,8 @@ import { DOCUMENTS_TO_WRITE } from "@/lib/settings";
 import { action, ActionError } from "@/lib/action";
 import { createApplicationFromDocuments } from "@/lib/application-create";
 import { matchSchema } from "@/lib/application-data";
-import { handOffPastedPosting } from "@/lib/connector/handoff";
+import { handOffFoundPosting, handOffPastedForScore, handOffPastedPosting } from "@/lib/connector/handoff";
+import { foundFromPosting } from "@/lib/postings";
 import { readPostingJob } from "@/lib/jobs/read-posting";
 import { scorePastedPostingJob } from "@/lib/jobs/score-posting";
 import { startJob } from "@/lib/jobs/runner";
@@ -31,8 +32,27 @@ export const handOffToClaude = action(
   z.object({
     posting: z.string().trim().min(1, "Paste a job posting first.").max(100_000),
     postingUrl: z.string().trim().max(2000),
+    /** Local change: the Saved posting it was started from, so the application Claude saves is tied to it. */
+    postingId: z.string().max(100).nullish(),
   }),
-  async ({ posting, postingUrl }) => ({ url: await handOffPastedPosting({ text: posting, url: /^https?:\/\//i.test(postingUrl) ? postingUrl : "" }) }),
+  async ({ posting, postingUrl, postingId }) => {
+    const row = postingId ? await prisma.posting.findUnique({ where: { id: postingId } }) : null;
+    if (row) return { url: await handOffFoundPosting(foundFromPosting(row), "write") };
+    return { url: await handOffPastedPosting({ text: posting, url: /^https?:\/\//i.test(postingUrl) ? postingUrl : "" }) };
+  },
+);
+
+/**
+ * Local change: "Score it with Claude" (the connector on and no AI model of
+ * Dossier's own). Keeps the posting in Saved and gives the claude.ai chat
+ * that scores it; the score shows in Find jobs → Saved.
+ */
+export const scoreWithClaude = action(
+  z.object({
+    posting: z.string().trim().min(1, "Paste a job posting first.").max(100_000),
+    postingUrl: z.string().trim().max(2000),
+  }),
+  async ({ posting, postingUrl }) => ({ url: await handOffPastedForScore({ text: posting, url: /^https?:\/\//i.test(postingUrl) ? postingUrl : "" }) }),
 );
 
 const detailsSchema = z.object({

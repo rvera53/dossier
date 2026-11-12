@@ -205,4 +205,18 @@ describe("the Claude connector's tools (#221)", () => {
     });
     expect(await tool("save_job_scores", { search_id: "gone", scores: [{ number: 1, score: 1, reasons: ["?"] }] })).toMatchObject({ isError: true });
   });
+
+  it("names a pasted posting from its score, and leaves names already there", async () => {
+    const pasted = await prisma().posting.create({ data: { source: "PASTED", externalId: "x1", description: "Mac Admin at Acme", complete: true, savedAt: new Date() } });
+    const named = { posting_id: pasted.id, score: 80, reasons: ["Jamf Pro"], title: "Mac Admin", company: "Acme" };
+    expect((await tool("save_job_scores", { scores: [named] })).json).toMatchObject({ saved: [{ posting_id: pasted.id, title: "Mac Admin", score: 80 }] });
+    expect(await prisma().posting.findUniqueOrThrow({ where: { id: pasted.id } })).toMatchObject({ title: "Mac Admin", company: "Acme" });
+    await tool("save_job_scores", { scores: [{ ...named, title: "Something else" }] });
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: pasted.id } })).title).toBe("Mac Admin");
+
+    // A posting from a search keeps its own names.
+    const searched = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "p9", title: "Design Lead", company: "Acme" } });
+    await tool("save_job_scores", { scores: [{ posting_id: searched.id, score: 50, reasons: ["?"], title: "Other" }] });
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: searched.id } })).title).toBe("Design Lead");
+  });
 });

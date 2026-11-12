@@ -25,6 +25,8 @@ export const JOB_SOURCES = [
   PostingSource.LINKEDIN,
 ] as const;
 export type JobSource = PostingSource;
+/** A source Find jobs can search; PASTED is only where a stored posting came from (local change). */
+export type SearchSource = (typeof JOB_SOURCES)[number];
 
 /** Where a JSearch key comes from: OpenWeb Ninja directly, or the RapidAPI marketplace. */
 export const JSEARCH_HOSTS = ["openwebninja", "rapidapi"] as const;
@@ -99,7 +101,8 @@ export const EMPTY_QUERY: SearchQuery = {
 
 /** A posting as a source found it, in one shape for every source. */
 export const foundPostingSchema = z.object({
-  source: z.enum(JOB_SOURCES),
+  /** A search source, or PASTED for one kept from New application (local change). */
+  source: z.enum(PostingSource),
   /** The source's own id for it. */
   externalId: z.string().min(1).max(500),
   title: z.string().max(500),

@@ -26,7 +26,7 @@ import { copyText } from "@/lib/copy-text";
 
 import { addSkill } from "../profile/actions";
 
-import { createApplication, fetchPostingText, handOffToClaude, startReadingPosting, startScoringPosting, startWritingDocuments } from "./actions";
+import { createApplication, fetchPostingText, handOffToClaude, scoreWithClaude, startReadingPosting, startScoringPosting, startWritingDocuments } from "./actions";
 import { DetailsCard } from "./details-card";
 import { createDraftStore } from "./draft-store";
 import { MatchCard } from "./match-card";
@@ -216,7 +216,7 @@ export function NewApplication({
   }, [fromPosting, initial, router]);
   const [starting, setStarting] = useState(false);
   // A posting handed to Claude: its prompt, shown in a dialog (#221).
-  const [handoff, setHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
+  const [handoff, setHandoff] = useState<{ kind: "write" | "score"; prompt: string; chatUrl: string; copied: boolean } | null>(null);
   const [fetching, setFetching] = useState(false);
   const [readRevision, setReadRevision] = useState(0);
 
@@ -276,11 +276,23 @@ export function NewApplication({
   const writeWithClaude = async () => {
     if (!draft.posting.trim()) return toast("Paste a job posting first.");
     setStarting(true);
-    const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl }));
+    const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl, postingId: draft.postingId ?? null }));
     setStarting(false);
     if (!result.ok) return;
     const prompt = promptOfChat(result.data.url);
-    setHandoff({ prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
+    setHandoff({ kind: "write", prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
+  };
+
+  // Local change: Claude scores the posting first, and the score shows in
+  // Find jobs → Saved, where Start application or Dismiss decide it.
+  const scoreInClaude = async () => {
+    if (!draft.posting.trim()) return toast("Paste a job posting first.");
+    setStarting(true);
+    const result = toastResult(await scoreWithClaude({ posting: draft.posting, postingUrl: draft.postingUrl }));
+    setStarting(false);
+    if (!result.ok) return;
+    const prompt = promptOfChat(result.data.url);
+    setHandoff({ kind: "score", prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
   };
 
   // E7-8: the posting's text from its link, to check before reading it.
@@ -377,8 +389,12 @@ export function NewApplication({
   return (
     <>
       <ClaudePromptDialog
-        title="Write it with Claude"
-        then="find it under Applications as a Draft once Claude has saved it"
+        title={handoff?.kind === "score" ? "Score it with Claude" : "Write it with Claude"}
+        then={
+          handoff?.kind === "score"
+            ? "find it in Find jobs → Saved with its score once Claude has saved it, and start the application from there"
+            : "find it under Applications as a Draft once Claude has saved it"
+        }
         prompt={handoff?.prompt ?? null}
         chatUrl={handoff?.chatUrl ?? null}
         copied={handoff?.copied ?? false}
@@ -462,12 +478,23 @@ export function NewApplication({
                 ) : (
                   <span />
                 )}
-                <Button
-                  aria-disabled={!draft.posting.trim() || starting || undefined}
-                  onClick={() => void (starting ? undefined : writeInClaude ? writeWithClaude() : read())}
-                >
-                  {writeInClaude ? "Write it with Claude →" : "Read the posting →"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-3">
+                  {writeInClaude && (
+                    <Button
+                      variant="secondary"
+                      aria-disabled={!draft.posting.trim() || starting || undefined}
+                      onClick={() => void (starting ? undefined : scoreInClaude())}
+                    >
+                      Score it with Claude
+                    </Button>
+                  )}
+                  <Button
+                    aria-disabled={!draft.posting.trim() || starting || undefined}
+                    onClick={() => void (starting ? undefined : writeInClaude ? writeWithClaude() : read())}
+                  >
+                    {writeInClaude ? "Write it with Claude →" : "Read the posting →"}
+                  </Button>
+                </div>
               </div>
             </>
           )}

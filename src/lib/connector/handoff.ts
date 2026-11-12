@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { fullText } from "@/lib/job-search/find";
 import type { FoundPosting } from "@/lib/job-search/search";
 import { storePosting } from "@/lib/postings";
@@ -32,12 +34,13 @@ const describe = (title: string, company: string) =>
     .filter(Boolean)
     .join(" at ");
 
-function promptFor(kind: Handoff, ref: string, about: string): string {
+function promptFor(kind: Handoff, ref: string, about: string, pasted = false): string {
   const what = about ? `the job posting ${ref} (${about})` : `the job posting ${ref}`;
   if (kind === "score") {
     return (
       `Using my Dossier connector: score how well ${what} fits my profile. ` +
-      "Read it with get_posting and my profile with get_profile, give a score from 0 to 100 with the reasons and any red flags, and save it with save_job_scores."
+      "Read it with get_posting and my profile with get_profile, give a score from 0 to 100 with the reasons and any red flags, and save it with save_job_scores" +
+      (pasted ? ", with its title and company as the posting says them." : ".")
     );
   }
   return (
@@ -61,6 +64,34 @@ export async function handOffPastedPosting({ text, url }: { text: string; url: s
     select: { id: true },
   });
   return claudeChatUrl(promptFor("write", `with paste_id "${paste.id}"`, ""));
+}
+
+/**
+ * Local change: "Score it with Claude" in New application. Keeps the pasted
+ * or fetched posting in Saved, as a PASTED posting, so the score Claude saves
+ * shows there with Start application and Dismiss. The same link, or the same
+ * text without one, is the same posting, so pasting it again doesn't repeat it.
+ */
+export async function handOffPastedForScore({ text, url }: { text: string; url: string }): Promise<string> {
+  const externalId = createHash("sha256").update(url ? `url:${url}` : `text:${text.trim()}`).digest("hex").slice(0, 32);
+  const stored = await storePosting(
+    {
+      source: "PASTED",
+      externalId,
+      title: "",
+      company: "",
+      place: "",
+      remote: null,
+      salary: "",
+      postedAt: null,
+      url,
+      via: "",
+      description: text.trim(),
+      complete: true,
+    },
+    { savedAt: new Date(), dismissedAt: null },
+  );
+  return claudeChatUrl(promptFor("score", `with posting_id "${stored.id}"`, describe(stored.title, stored.company), true));
 }
 
 /** A pasted posting kept for Claude, or null once it's gone or expired. */

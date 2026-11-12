@@ -253,6 +253,8 @@ export function createDossierServer(origin: string): McpServer {
               score: z.number().int().min(0).max(100),
               reasons: z.array(z.string().max(300)).min(1).max(4),
               red_flags: z.array(z.string().max(300)).max(3).default([]),
+              title: z.string().trim().max(500).optional().describe("For a pasted posting: its job title, as the posting says it"),
+              company: z.string().trim().max(300).optional().describe("For a pasted posting: the company, as the posting says it"),
             }),
           )
           .min(1)
@@ -267,7 +269,12 @@ export function createDossierServer(origin: string): McpServer {
       const saved: { number?: number; posting_id?: string; title: string; score: number; band: string }[] = [];
       const missing: (number | string)[] = [];
       for (const entry of scores) {
-        const row = entry.posting_id ? await prisma.posting.findUnique({ where: { id: entry.posting_id } }) : null;
+        let row = entry.posting_id ? await prisma.posting.findUnique({ where: { id: entry.posting_id } }) : null;
+        // Local change: a pasted posting has no title or company until Claude reads them; only empty ones are filled.
+        if (row?.source === "PASTED") {
+          const named = { ...(!row.title && entry.title ? { title: entry.title } : {}), ...(!row.company && entry.company ? { company: entry.company } : {}) };
+          if (Object.keys(named).length > 0) row = await prisma.posting.update({ where: { id: row.id }, data: named });
+        }
         const posting = row ? foundFromPosting(row) : entry.number ? kept[entry.number - 1] : undefined;
         if (!posting) {
           missing.push(entry.posting_id ?? entry.number ?? "?");

@@ -2,12 +2,13 @@
 
 import { z } from "zod";
 
+import { PostingSource } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { isAiUsable } from "@/lib/ai/config";
 import { handOffFoundPosting, handsOffToClaude } from "@/lib/connector/handoff";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { fullText } from "@/lib/job-search/find";
-import { foundPostingSchema, JOB_SOURCES, searchQuerySchema } from "@/lib/job-search/search";
+import { foundPostingSchema, searchQuerySchema } from "@/lib/job-search/search";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { scoreJobKey, scorePostingJob } from "@/lib/jobs/score-posting";
 import { removeSearch, runSearch, showMoreFor } from "@/lib/posting-searches";
@@ -20,7 +21,7 @@ import { saveSettings } from "@/lib/settings-data";
 // Postings come back from the screen as the search gave them, checked
 // against the posting shape.
 
-const postingRef = z.object({ source: z.enum(JOB_SOURCES), externalId: z.string().min(1).max(500) });
+const postingRef = z.object({ source: z.enum(PostingSource), externalId: z.string().min(1).max(500) });
 const searchId = z.string().min(1).max(100);
 
 /** "I understand" under the Bundesagentur für Arbeit's note (#223), for a BA choice made before it, or by DOSSIER_JOBS_SOURCE. */
@@ -32,7 +33,11 @@ export const acceptArbeitsagenturNote = action(z.object({}), async () => {
 });
 
 /** "Search": asks the source picked on the form, else Settings' one, and keeps the search with what it found; gives its id, or what went wrong. */
-export const runJobSearch = action(z.object({ query: searchQuerySchema, source: z.enum(JOB_SOURCES).optional() }), ({ query, source }) => runSearch(query, source));
+// Pasted postings (local change) aren't a source to search; the schema takes them so Find jobs' types stay one.
+export const runJobSearch = action(
+  z.object({ query: searchQuerySchema, source: z.enum(PostingSource).refine((source) => source !== "PASTED", "Pick a job source to search.").optional() }),
+  ({ query, source }) => runSearch(query, source),
+);
 
 /** "Show more": the next page, added to the kept search. */
 export const showMorePostings = action(z.object({ searchId }), ({ searchId }) => showMoreFor(searchId));

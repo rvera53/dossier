@@ -13,6 +13,7 @@ import { himalayas } from "./himalayas";
 import { jobicy } from "./jobicy";
 import { jsearch } from "./jsearch";
 import { linkedin } from "./linkedin";
+import { pasted } from "./pasted";
 import { remotive } from "./remotive";
 import { weworkremotely } from "./weworkremotely";
 import { postingKey, type FoundPosting, type JobSource, type SearchPage, type SearchQuery } from "./search";
@@ -36,6 +37,7 @@ const ADAPTERS: { [S in JobSource]: JobSourceAdapter<S> } = {
   JOBICY: jobicy,
   WEWORKREMOTELY: weworkremotely,
   LINKEDIN: linkedin,
+  PASTED: pasted,
 };
 
 const adapterFor = <S extends JobSource>(source: S) => ADAPTERS[source] as JobSourceAdapter<S>;

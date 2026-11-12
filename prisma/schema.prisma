@@ -676,6 +676,8 @@ enum PostingSource {
   WEWORKREMOTELY
   HIMALAYAS
   LINKEDIN
+  /// Pasted or fetched in New application and kept to be scored (local change).
+  PASTED
 }
 
 /// A posting from Find jobs that the user kept (E14-5): saved, dismissed, or

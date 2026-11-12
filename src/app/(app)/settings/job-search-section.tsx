@@ -11,14 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { JOB_SOURCES, type JobSource, type JSearchHost } from "@/lib/job-search/search";
+import { JOB_SOURCES, type JobSource, type JSearchHost, type SearchSource } from "@/lib/job-search/search";
 import { FREEHIRE_URL, JSEARCH_KEY_URLS, SOURCE_INFO, type JobSearchSettingsView } from "@/lib/job-search/sources";
 import { cn } from "@/lib/cn";
 
 import { saveJobSearchDetails, saveJobSource, saveJobSourceKey, testJobSource } from "./actions";
 import { SettingsSectionIntro } from "./settings-screen";
 
-type Choice = JobSource | "OFF";
+type Choice = SearchSource | "OFF";
 
 const CHOICES: readonly { value: Choice; name: string; description: string; tag: string }[] = [
   ...JOB_SOURCES.map((source) => ({ value: source, ...SOURCE_INFO[source] })),

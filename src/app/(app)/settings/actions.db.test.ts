@@ -169,7 +169,8 @@ describe("job search settings (E14-4)", () => {
     });
     await saveJobSource({ source: "OFF" });
     expect((await settings()).jobSource).toBe("OFF");
-    expect(await saveJobSource({ source: "LINKEDIN" as never })).toMatchObject({ ok: false });
+    // LinkedIn is a source here (local change); a pasted posting isn't one to choose.
+    expect(await saveJobSource({ source: "PASTED" as never })).toMatchObject({ ok: false });
   });
 
   it("saves the Bundesagentur für Arbeit only with its note accepted (#223)", async () => {

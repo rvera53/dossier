@@ -4,7 +4,7 @@ import { sweepFinishedJobs } from "@/lib/jobs/retention";
 import { saveSettings } from "@/lib/settings-data";
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { handOffFoundPosting, handOffPastedPosting, handsOffToClaude, PASTE_DAYS, readPastedPosting } from "./handoff";
+import { handOffFoundPosting, handOffPastedForScore, handOffPastedPosting, handsOffToClaude, PASTE_DAYS, readPastedPosting } from "./handoff";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -68,5 +68,20 @@ describe("handing work to Claude chat (#221)", () => {
     expect(await readPastedPosting(id, later)).toBeNull();
     await sweepFinishedJobs(later, 24);
     expect(await prisma().claudePaste.count()).toBe(0);
+  });
+
+  it("keeps a posting to score in Saved, once per link or text, and asks Claude for its title and company", async () => {
+    const url = await handOffPastedForScore({ text: "  Mac Admin at Acme. Jamf Pro.  ", url: "https://jobs.example/7" });
+    const stored = await prisma().posting.findFirstOrThrow({ where: { source: "PASTED" } });
+    expect(stored).toMatchObject({ url: "https://jobs.example/7", description: "Mac Admin at Acme. Jamf Pro.", complete: true, title: "", dismissedAt: null });
+    expect(stored.savedAt).not.toBeNull();
+    expect(promptOf(url)).toContain(`posting_id "${stored.id}"`);
+    expect(promptOf(url)).toContain("with its title and company");
+
+    // The same link again, even with other text, is the same posting; text without a link is told apart by its text.
+    await handOffPastedForScore({ text: "Mac Admin at Acme, updated.", url: "https://jobs.example/7" });
+    await handOffPastedForScore({ text: "Another posting", url: "" });
+    await handOffPastedForScore({ text: "Another posting ", url: "" });
+    expect(await prisma().posting.count({ where: { source: "PASTED" } })).toBe(2);
   });
 });

@@ -18,7 +18,7 @@ import { withoutPrivateParts } from "@/lib/letter-frame";
 import { fetchPosting } from "@/lib/posting-fetch";
 import { saveScore } from "@/lib/posting-scores";
 import { loadSearch, runSearch, showMoreFor } from "@/lib/posting-searches";
-import { foundFromPosting, storePosting } from "@/lib/postings";
+import { foundFromPosting, savePosting, storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { withoutSectionsOff } from "@/lib/resume-sections";
@@ -266,6 +266,7 @@ export function createDossierServer(origin: string): McpServer {
               red_flags: z.array(z.string().max(300)).max(3).default([]),
               title: z.string().trim().max(500).optional().describe("For a pasted posting: its job title, as the posting says it"),
               company: z.string().trim().max(300).optional().describe("For a pasted posting: the company, as the posting says it"),
+              save: z.boolean().optional().describe("Also put it in Saved, as the Save button on Find jobs does"),
             }),
           )
           .min(1)
@@ -293,6 +294,8 @@ export function createDossierServer(origin: string): McpServer {
         }
         const fit = scoreFrom({ score: entry.score, reasons: entry.reasons, redFlags: entry.red_flags });
         await saveScore(posting, fit, WRITTEN_IN_CLAUDE);
+        // Local change: Claude can save what it scores, so the user reviews it in Saved.
+        if (entry.save) await savePosting(posting);
         saved.push({ number: entry.number, posting_id: entry.posting_id, title: posting.title, score: fit.score, band: fitBand(fit.score) });
       }
       await recordConnectorUse("save_job_scores", saved.length);

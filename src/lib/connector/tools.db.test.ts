@@ -220,6 +220,14 @@ describe("the Claude connector's tools (#221)", () => {
     expect((await prisma().posting.findUniqueOrThrow({ where: { id: searched.id } })).title).toBe("Design Lead");
   });
 
+  it("puts a scored posting in Saved when asked (local change)", async () => {
+    const kept = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "s1", title: "Mac Admin" } });
+    const left = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "s2", title: "QA" } });
+    await tool("save_job_scores", { scores: [{ posting_id: kept.id, score: 80, reasons: ["Jamf Pro"], save: true }, { posting_id: left.id, score: 30, reasons: ["?"] }] });
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: kept.id } })).savedAt).not.toBeNull();
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: left.id } })).savedAt).toBeNull();
+  });
+
   it("counts what Claude did for the Usage screen: each answered call, and each posting scored (local change)", async () => {
     const one = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u1", title: "A" } });
     const two = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u2", title: "B" } });

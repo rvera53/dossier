@@ -1,6 +1,7 @@
 import "server-only";
 
 import { BUILT_IN_PORTALS } from "./built-in";
+import { codeAdapter } from "./code";
 import { portalAdapter, type PortalAdapter } from "./engine";
 import { builtInUpdate, installedPortal } from "./installed";
 
@@ -23,6 +24,9 @@ export function adapterFor(id: string): PortalAdapter | undefined {
   // A built-in's update from the catalog (E23-5) runs instead of the bundled one.
   const config = builtInUpdate(id) ?? (ADAPTERS.has(id) ? undefined : installedPortal(id));
   if (!config) return ADAPTERS.get(id);
+  // Local change: an installed portal read in code (LinkedIn, Computrabajo) uses its own adapter.
+  const inCode = ADAPTERS.has(id) ? undefined : codeAdapter(id);
+  if (inCode) return inCode;
   const made = INSTALLED.get(id);
   if (made?.version === config.version) return made.adapter;
   const adapter = portalAdapter(config, { guarded: true });

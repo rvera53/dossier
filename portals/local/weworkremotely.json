@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "WEWORKREMOTELY",
+  "name": "We Work Remotely",
+  "version": "1.0.0",
+  "description": "Remote jobs from We Work Remotely's public RSS feed, with the whole posting, matched to your search on your server.",
+  "tag": "Remote · free, no key",
+  "termsUrl": "https://weworkremotely.com/terms-of-service",
+  "countries": null,
+  "kinds": ["any"],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": ["weworkremotely.com"],
+  "base": "https://weworkremotely.com",
+  "credit": { "text": "Jobs from We Work Remotely", "link": "https://weworkremotely.com" },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/remote-jobs.rss",
+    "keepMinutes": 60,
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "posting": {
+      "id": { "first": ["guid", "link"] },
+      "title": { "path": "title", "clean": "html" },
+      "company": { "path": "title", "clean": "html", "split": ":" },
+      "place": "region",
+      "remote": { "value": true },
+      "postedAt": { "path": "pubDate", "as": "iso" },
+      "url": { "path": "link", "link": true },
+      "description": { "path": "description", "clean": "htmlText" },
+      "complete": "description"
+    }
+  },
+  "details": { "type": "none" },
+  "test": { "keywords": "developer", "country": "us" }
+}

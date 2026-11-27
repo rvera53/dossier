@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "COMPUTRABAJO",
+  "name": "Computrabajo",
+  "version": "1.0.0",
+  "description": "Computrabajo's job search for Mexico and nine more countries in Latin America, read from its public pages in code by this install. Unofficial: it can stop working at any time.",
+  "tag": "Latin America · free, no key · unofficial",
+  "countries": [
+    "mx",
+    "co",
+    "ar",
+    "pe",
+    "cl",
+    "ec",
+    "ve",
+    "cr",
+    "gt",
+    "pa"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "mx.computrabajo.com",
+    "co.computrabajo.com",
+    "ar.computrabajo.com",
+    "pe.computrabajo.com",
+    "cl.computrabajo.com",
+    "ec.computrabajo.com",
+    "ve.computrabajo.com",
+    "cr.computrabajo.com",
+    "gt.computrabajo.com",
+    "pa.computrabajo.com"
+  ],
+  "base": "https://mx.computrabajo.com",
+  "credit": {
+    "text": "Jobs by Computrabajo",
+    "link": "https://mx.computrabajo.com",
+    "localHosts": "*.computrabajo.com"
+  },
+  "kind": "jobposting",
+  "search": {
+    "url": "{base}/trabajo-de-{keywords}"
+  },
+  "test": {
+    "keywords": "soporte tecnico",
+    "country": "mx"
+  }
+}

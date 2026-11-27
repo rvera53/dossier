@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "LINKEDIN",
+  "name": "LinkedIn",
+  "version": "1.0.0",
+  "description": "LinkedIn's public job search, as it shows to visitors who aren't signed in, read in code by this install. Unofficial: it can stop working at any time.",
+  "tag": "Most countries · free, no key · unofficial",
+  "countries": null,
+  "kinds": ["any"],
+  "radius": true,
+  "hosts": ["www.linkedin.com"],
+  "base": "https://www.linkedin.com",
+  "kind": "jobposting",
+  "search": { "url": "{base}/jobs-guest/jobs/api/seeMoreJobPostings/search" },
+  "test": { "keywords": "developer", "country": "us" }
+}

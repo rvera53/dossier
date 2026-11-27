@@ -11,6 +11,8 @@ import { startScoringPosting } from "./actions";
 import { PostingResults } from "./posting-results";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => null, useSearchParams: () => new URLSearchParams() }));
+const copyText = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("@/lib/copy-text", () => ({ copyText }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { ok: boolean; error?: string }) => (result.ok ? result : (toast(result.error!), result)) }));
 vi.mock("../agent/actions", () => ({ prepareAgentDraft: vi.fn() }));
 vi.mock("./actions", () => ({
@@ -142,29 +144,44 @@ describe("Score in Find jobs (#208)", () => {
 });
 
 describe("Score in Claude (#221)", () => {
-  it("opens a Claude chat that scores the posting through the connector", async () => {
+  it("copies the prompt and shows it here, without opening a tab (local change)", async () => {
     const user = userEvent.setup();
-    const tab = { closed: false, opener: {}, location: { href: "about:blank" }, close: vi.fn() };
-    const windowOpen = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    vi.mocked(startScoringPosting).mockResolvedValueOnce({ ok: true, data: { handoff: "https://claude.ai/new?q=score" } });
+    const windowOpen = vi.spyOn(window, "open");
+    vi.mocked(startScoringPosting).mockResolvedValueOnce({ ok: true, data: { handoff: `https://claude.ai/new?q=${encodeURIComponent("Score posting a")}` } });
     render(<PostingResults postings={[posting("a")]} filters={filters} total={1} more={false} empty="" today="2026-10-20T10:00:00.000Z" scoreInClaude />);
     await user.click(screen.getByRole("button", { name: "Score" }));
-    expect(windowOpen).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(tab.location.href).toBe("https://claude.ai/new?q=score");
-    expect(toast).toHaveBeenCalledWith("Scoring it in Claude. Reload this page once Claude has saved the score.");
+    const dialog = await screen.findByRole("dialog", { name: "Score it in Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Score posting a");
+    expect(copyText).toHaveBeenCalledWith("Score posting a");
+    expect(within(dialog).getByText(/The prompt is copied\./)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open in a new Claude chat" })).toHaveAttribute("href", "https://claude.ai/new?q=Score%20posting%20a");
+    expect(windowOpen).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
+    expect(copyText).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenCalledWith("Prompt copied.");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // Nothing is scoring here.
     expect(screen.getByRole("button", { name: "Score" })).not.toHaveAttribute("aria-disabled");
     windowOpen.mockRestore();
   });
 
-  it("closes the waiting tab when Dossier scores it after all", async () => {
+  it("says to copy it by hand when the browser won't copy it", async () => {
     const user = userEvent.setup();
-    const tab = { closed: false, opener: {}, location: { href: "about:blank" }, close: vi.fn() };
-    const windowOpen = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    copyText.mockResolvedValueOnce(false);
+    vi.mocked(startScoringPosting).mockResolvedValueOnce({ ok: true, data: { handoff: "https://claude.ai/new?q=score" } });
     render(<PostingResults postings={[posting("a")]} filters={filters} total={1} more={false} empty="" today="2026-10-20T10:00:00.000Z" scoreInClaude />);
     await user.click(screen.getByRole("button", { name: "Score" }));
-    expect(tab.close).toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "Score it in Claude" });
+    expect(within(dialog).queryByText(/The prompt is copied/)).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("score");
+  });
+
+  it("scores it in Dossier when Dossier can after all", async () => {
+    const user = userEvent.setup();
+    render(<PostingResults postings={[posting("a")]} filters={filters} total={1} more={false} empty="" today="2026-10-20T10:00:00.000Z" scoreInClaude />);
+    await user.click(screen.getByRole("button", { name: "Score" }));
     expect(screen.getByRole("button", { name: "Scoring…" })).toBeInTheDocument();
-    windowOpen.mockRestore();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

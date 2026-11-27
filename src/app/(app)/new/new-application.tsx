@@ -15,7 +15,8 @@ import { cancel, retry } from "@/lib/jobs/actions";
 import { READ_POSTING_STEPS } from "@/lib/jobs/application-steps";
 import type { ReadPostingResult } from "@/lib/jobs/read-posting";
 
-import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
+import { ClaudePromptDialog, promptOfChat } from "@/components/claude-prompt-dialog";
+import { copyText } from "@/lib/copy-text";
 
 
 import { addGapSkill, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
@@ -249,6 +250,8 @@ export function NewApplication({
     router.replace("/new");
   }, [fromPosting, initial, router]);
   const [starting, setStarting] = useState(false);
+  // A posting handed to Claude: its prompt, shown in a dialog (#221, local change).
+  const [handoff, setHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
   const [fetching, setFetching] = useState(false);
   // "Already sent it?" (public #129), open under the paste step.
   const [alreadySent, setAlreadySent] = useState(false);
@@ -305,17 +308,16 @@ export function NewApplication({
   };
 
   // #221: Claude chat writes it on the user's own Claude plan, through the
-  // connector, and saves it here as a Draft application.
+  // connector, and saves it here as a Draft application. The prompt is shown
+  // here and copied, rather than opened in a new tab (local change).
   const writeWithClaude = async () => {
     if (!draft.posting.trim()) return toast("Paste a job posting first.");
-    // Opened now, while the click still counts: a tab opened after waiting is blocked as a pop-up.
-    const chat = openPendingTab();
     setStarting(true);
     const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl, profileId }));
     setStarting(false);
-    if (!result.ok) return void chat?.close();
-    sendPendingTab(chat, result.data.url);
-    toast("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
+    if (!result.ok) return;
+    const prompt = promptOfChat(result.data.url);
+    setHandoff({ prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
   };
 
   // E7-8: the posting's text from its link, to check before reading it.
@@ -433,6 +435,14 @@ export function NewApplication({
     const link = "text-ink underline underline-offset-[3px] hover:text-ink";
     return (
       <div ref={stepArea} className="contents">
+        <ClaudePromptDialog
+          title="Write it with Claude"
+          then="find it under Applications as a Draft once Claude has saved it"
+          prompt={handoff?.prompt ?? null}
+          chatUrl={handoff?.chatUrl ?? null}
+          copied={handoff?.copied ?? false}
+          onClose={() => setHandoff(null)}
+        />
         <PasteStep
           posting={draft.posting}
           onPosting={(posting) => update({ posting })}

@@ -21,6 +21,7 @@ vi.mock("./actions", () => ({
   addSentApplication: vi.fn(),
 }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
+vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 // Jobs follow whatever the test says, as the real hook would: new state, then onChange.
 const jobs = vi.hoisted(() => ({ listeners: new Map<string, (job: unknown) => void>() }));
@@ -176,22 +177,19 @@ describe("the paste step (E7-1)", () => {
     expect(startReadingPosting).not.toHaveBeenCalled();
   });
 
-  it("hands the posting to a Claude chat when the connector is on and Dossier has no model (#221)", async () => {
-    const tab = { closed: false, opener: {}, location: { href: "about:blank" }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    vi.mocked(handOffToClaude).mockResolvedValue({ ok: true, data: { url: "https://claude.ai/new?q=write" } });
+  it("shows the prompt for a Claude chat when the connector is on and Dossier has no model (#221, local change)", async () => {
+    const open = vi.spyOn(window, "open");
+    vi.mocked(handOffToClaude).mockResolvedValue({ ok: true, data: { url: `https://claude.ai/new?q=${encodeURIComponent("Write it")}` } });
     render(<NewApplication {...props} aiReady={false} writeInClaude />);
     expect(screen.getByRole("link", { name: "Choose a model" })).toHaveAttribute("href", "/settings?section=ai");
     await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
     await userEvent.type(screen.getByLabelText(/^Link to the posting/), "https://jobs.example/1");
     await userEvent.click(screen.getByRole("button", { name: "Write it with Claude" }));
-    // The tab opens during the click, then goes to the chat.
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
     expect(handOffToClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "https://jobs.example/1" });
-    expect(tab.location.href).toBe("https://claude.ai/new?q=write");
-    expect(tab.opener).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Write it with Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Write it");
+    expect(open).not.toHaveBeenCalled();
     expect(startReadingPosting).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
     open.mockRestore();
   });
 

@@ -63,7 +63,7 @@ export function PasteStep({
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col px-4 pt-[clamp(24px,7vh,72px)] pb-20 sm:px-6">
       <Breadcrumb items={[{ label: "Applications", href: "/applications" }, { label: "New" }]} />
-      <h1 className="mt-1.5 font-serif text-[clamp(30px,5vw,40px)] leading-[1.15] tracking-[-0.01em]">What are you applying for?</h1>
+      <h1 className="mt-1.5 font-display text-[clamp(30px,5vw,40px)] leading-[1.15] tracking-[-0.01em]">What are you applying for?</h1>
       <p className="mt-2.5 text-[15px] leading-relaxed text-muted">
         Paste the posting. I&apos;ll read it, check it against your profile and show you how you match before I write anything.
       </p>

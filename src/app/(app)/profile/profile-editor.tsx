@@ -221,7 +221,7 @@ export function ProfileEditor({
           {section === "target" ? (
             <>
               <div className="flex flex-col gap-1.5">
-                <h2 className="font-serif text-section">Jobs it&apos;s for</h2>
+                <h2 className="font-display text-section">Jobs it&apos;s for</h2>
                 <p className="text-sm text-pretty text-muted">What this profile is looking for. Scoring a posting against it weighs these, and an agent search for it starts from them.</p>
               </div>
               <Card>
@@ -242,7 +242,7 @@ export function ProfileEditor({
           ) : section === "new" ? (
             <>
               <div className="flex flex-col gap-1.5">
-                <h2 className="font-serif text-section">Add a section</h2>
+                <h2 className="font-display text-section">Add a section</h2>
                 <p className="text-sm text-pretty text-muted">Awards, talks, memberships: anything the other sections don&apos;t cover. It goes on resumes as you write it.</p>
               </div>
               <AddSectionForm
@@ -257,7 +257,7 @@ export function ProfileEditor({
             current && (
               <>
             <div className="flex flex-col gap-1.5">
-              <h2 className="font-serif text-section">{current.title}</h2>
+              <h2 className="font-display text-section">{current.title}</h2>
               <p className="text-sm text-pretty text-muted">
                 {current.optional && "Optional. "}
                 {current.hint}

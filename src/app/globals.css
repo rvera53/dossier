@@ -16,6 +16,8 @@
   /* Surfaces: a beige shell, like the sidebar, around the screen's panel. */
   --color-paper: light-dark(#eeebe4, #1a1917); /* shell around the panel, side columns, disabled fields */
   --color-sidebar: light-dark(#eeebe4, #1a1917);
+  /* The sidebar is a dark rail in both schemes, like a console (local change); its contents use the dark tokens. */
+  --color-rail: light-dark(#222222, #141311);
   --color-surface: light-dark(#f4f2ed, #22201d); /* the panel each screen sits in */
   --color-card: light-dark(#fbfaf7, #2a2825);
   --color-canvas: light-dark(#e8e5de, #141311); /* behind document previews */
@@ -132,14 +134,14 @@
   --text-field--line-height: 1.4;
   --text-lead: 15px; /* page introductions */
   --text-lead--line-height: 1.55;
-  --text-section: 24px; /* section titles (serif) */
-  --text-section--line-height: 1.2;
-  --text-section--letter-spacing: -0.01em;
-  --text-section--font-weight: 500;
-  --text-title: 40px; /* page titles (serif) */
-  --text-title--line-height: 1.1;
-  --text-title--letter-spacing: -0.015em;
-  --text-title--font-weight: 400;
+  --text-section: 22px; /* section titles (display) */
+  --text-section--line-height: 1.25;
+  --text-section--letter-spacing: -0.015em;
+  --text-section--font-weight: 600;
+  --text-title: 34px; /* page titles (display) */
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.025em;
+  --text-title--font-weight: 600;
 
   /* Motion. Use with motion-safe: so reduced-motion users don't get it. */
   --animate-toast-in: toast-in 160ms ease-out;
@@ -192,7 +194,9 @@
 
 /* Fonts come from next/font (src/fonts), which sets the --typeface-* variables at runtime. */
 @theme inline {
-  --font-sans: var(--typeface-geist);
+  /* UI text and titles, modern sans faces (local change); Newsreader stays for resume themes and font-serif. */
+  --font-sans: var(--typeface-inter);
+  --font-display: var(--typeface-manrope);
   --font-serif: var(--typeface-newsreader);
   --font-mono: var(--typeface-plex-mono);
   --font-plex-sans: var(--typeface-plex-sans);
@@ -268,4 +272,71 @@
    that keep to the window. */
 @utility h-panel {
   height: calc(100dvh - 9px);
+}
+
+/* The sidebar's dark rail (local change): what it holds takes the dark
+   scheme's colours in both schemes. light-dark() doesn't follow a nested
+   color-scheme for these tokens, so they're set here outright. */
+@utility rail {
+  color-scheme: dark;
+  --color-paper: #1a1917;
+  --color-sidebar: #1a1917;
+  --color-surface: #22201d;
+  --color-card: #2a2825;
+  --color-canvas: #141311;
+  --color-input: #1e1c1a;
+  --color-ink: #f0ede7;
+  --color-document: #e5e1d9;
+  --color-muted: #aaa59c;
+  --color-faint: #6e6961;
+  --color-primary: #ebe7df;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #1d1c1a;
+  --color-primary-text: #f0ede7;
+  --color-focus: #f0ede7;
+  --color-inverse: #3b3834;
+  --color-on-inverse: #f0ede7;
+  --color-on-inverse-muted: rgb(240 237 231 / 0.82);
+  --color-line: rgb(240 237 231 / 0.07);
+  --color-line-card: rgb(240 237 231 / 0.1);
+  --color-line-field: rgb(240 237 231 / 0.14);
+  --color-line-input: rgb(240 237 231 / 0.42);
+  --color-line-control: rgb(240 237 231 / 0.14);
+  --color-line-popover: rgb(240 237 231 / 0.12);
+  --color-line-strong: rgb(240 237 231 / 0.24);
+  --color-link: oklch(0.74 0.09 250);
+  --color-hover: rgb(240 237 231 / 0.07);
+  --color-selected: rgb(240 237 231 / 0.1);
+  --color-nav-active: #2f2d29;
+  --color-line-nav-active: rgb(240 237 231 / 0.1);
+  --color-track: rgb(240 237 231 / 0.08);
+  --color-toggle-off: rgb(240 237 231 / 0.42);
+  --color-danger: #f87171;
+  --color-error: #f87171;
+  --color-error-strong: #fca5a5;
+  --color-danger-fill: #c4320a;
+  --color-danger-fill-hover: #9a3a2c;
+  --color-danger-surface: rgb(239 68 68 / 0.14);
+  --color-danger-line: rgb(239 68 68 / 0.35);
+  --color-danger-control: rgb(239 68 68 / 0.55);
+  --color-danger-disabled: #5c2a2a;
+  --color-warning: #fbbf24;
+  --color-warning-surface: rgb(245 158 11 / 0.14);
+  --color-warning-line: rgb(245 158 11 / 0.4);
+  --color-success: #4ade80;
+  --color-flash: rgb(240 200 90 / 0.16);
+  --color-change: rgb(74 222 128 / 0.16);
+  --color-change-line: rgb(74 222 128 / 0.5);
+  --color-note: #eadfc6;
+  --color-status-draft: #827c73;
+  --color-status-declined: #958f86;
+}
+
+/* Registered as a colour, so light-dark() resolves on :root with the page's
+   scheme and the sidebar inherits the result, though it sets its own scheme
+   to dark for what it holds (local change). */
+@property --color-rail {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #222222;
 }

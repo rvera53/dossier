@@ -473,7 +473,7 @@ function PortalsProgress({ portals, onRetry }: { portals: SearchPortal[]; onRetr
 function NoSource() {
   return (
     <div className="mx-10 mb-7 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
-      <h2 className="font-serif text-section">Choose where to search</h2>
+      <h2 className="font-display text-section">Choose where to search</h2>
       <p className="text-sm text-muted">
         Positions searches the job portals you switch on, such as JSearch (LinkedIn, Indeed and more), Adzuna or FreeHire. Switch them on in Settings. Until
         then, nothing is sent anywhere.

@@ -43,7 +43,7 @@ export function ClaudePromptDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-dialog border border-line-popover bg-card p-6 shadow-menu">
-          <Dialog.Title className="font-serif text-[22px] leading-tight">{title}</Dialog.Title>
+          <Dialog.Title className="font-display text-[22px] leading-tight">{title}</Dialog.Title>
           <Dialog.Description className="text-sm text-muted">
             {copied ? "The prompt is copied. " : ""}Paste it into a Claude chat that has your Dossier connector, then {then}.
           </Dialog.Description>

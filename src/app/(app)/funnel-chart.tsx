@@ -172,7 +172,7 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
             className={`flex flex-col gap-1 rounded-control text-ink no-underline hover:text-ink [&:hover>span:first-child]:underline ${index === last ? "items-end" : ""}`}
           >
             <span className="text-sm underline-offset-3">{stageLabel(step.stage)}</span>
-            <span className="font-serif text-2xl leading-none tabular-nums">{step.count}</span>
+            <span className="font-display text-2xl leading-none tabular-nums">{step.count}</span>
             <span className="text-label leading-[1.35] text-muted">{note(index)}</span>
           </Link>
         </li>

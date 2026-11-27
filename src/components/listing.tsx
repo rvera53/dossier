@@ -240,7 +240,7 @@ export function PreviewHeader({
   return (
     <div className="flex flex-col gap-2">
       {kicker && <p className="text-[12.5px] text-muted">{kicker}</p>}
-      <h2 id={id} className="font-serif text-[32px] leading-[1.15] tracking-[-0.01em] text-pretty">
+      <h2 id={id} className="font-display text-[32px] leading-[1.15] tracking-[-0.01em] text-pretty">
         {title}
       </h2>
       {sub && <p className="text-sm text-ink/85">{sub}</p>}
@@ -294,5 +294,5 @@ export function PreviewReasons({ reasons }: { reasons: readonly { text: string; 
 
 /** The posting's own text, in serif. */
 export function PreviewBody({ children }: { children: ReactNode }) {
-  return <div className="max-w-[760px] font-serif text-[17px] leading-[1.65] whitespace-pre-line text-ink">{children}</div>;
+  return <div className="max-w-[760px] font-display text-[17px] leading-[1.65] whitespace-pre-line text-ink">{children}</div>;
 }

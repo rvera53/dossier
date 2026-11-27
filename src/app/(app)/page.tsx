@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { periodFromParam } from "@/lib/dashboard";
 import { waitingByApplication } from "@/lib/google/inbox-data";
-import { loadDashboard } from "@/lib/dashboard-data";
+import { loadDashboard, loadWeeklyMatches } from "@/lib/dashboard-data";
 import { noteDay, noteState } from "@/lib/daily-note";
 import { longDate } from "@/lib/dates";
 import { dayPeriod, hourIn } from "@/lib/greeting";
@@ -14,7 +14,7 @@ import { userTimeZone } from "@/lib/time-zone";
 import { Dashboard } from "./dashboard";
 import { CalendarSkeleton, DashboardCalendar } from "./dashboard-calendar";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Overview" };
 
 /**
  * Where the search stands (PRD §6.7). Read fresh on every visit, so a status
@@ -28,9 +28,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const now = new Date();
   const range = periodFromParam(param) ?? settings.dashboardPeriod;
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name] = await Promise.all([
+  const [figures, name, matches] = await Promise.all([
     loadDashboard({ period: range, quietDays: settings.quietDays, timeZone, replies }),
     loadProfileName(),
+    loadWeeklyMatches(now),
   ]);
   return (
     <Dashboard
@@ -42,6 +43,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       range={range}
       quietDays={settings.quietDays}
       empty={figures.total === 0}
+      matches={matches}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>
           <DashboardCalendar date={date} now={now} />

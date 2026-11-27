@@ -26,26 +26,26 @@ function currentItem(path: string) {
 }
 
 describe("NavLinks", () => {
-  it("lists the sections in the refresh's groups (E27-3)", () => {
+  it("lists the sections in the console's groups (E27-3, local change)", () => {
     render(<NavLinks />);
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Dashboard",
+      "Overview",
       "Applications",
       "Inbox",
+      "Agent",
       "Positions",
       "Startups",
-      "Agent",
       "Profile",
       "Base resume",
       "Usage",
       "Settings",
     ]);
-    expect(screen.getByText("Track")).toBeInTheDocument();
-    expect(screen.getByText("Find work")).toBeInTheDocument();
+    expect(screen.getByText("Monitor")).toBeInTheDocument();
+    expect(screen.getByText("Discover")).toBeInTheDocument();
   });
 
   it("marks exactly one current section", () => {
-    expect(currentItem("/")).toEqual(["Dashboard"]);
+    expect(currentItem("/")).toEqual(["Overview"]);
     expect(currentItem("/profile")).toEqual(["Profile"]);
     expect(currentItem("/resume")).toEqual(["Base resume"]);
     expect(currentItem("/jobs")).toEqual(["Positions"]);

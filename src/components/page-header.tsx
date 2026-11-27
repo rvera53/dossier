@@ -28,7 +28,7 @@ export function PageHeader({ title, description, actions, before, breadcrumb }: 
           {breadcrumb && <Breadcrumb items={breadcrumb} />}
           <div className="flex min-w-0 items-center gap-3">
             {before ?? <PageBarIcon />}
-            <h1 className="font-serif text-title text-pretty">{title}</h1>
+            <h1 className="font-display text-title text-pretty">{title}</h1>
           </div>
         </div>
         {/* Wraps its own buttons when even a line of its own is too narrow (E33-1: Profile's four at 800 px). */}

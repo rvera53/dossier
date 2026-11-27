@@ -74,7 +74,7 @@ export function OfferPanel({
           <OfferForm applicationId={applicationId} offer={offer} onDone={() => setEditing(false)} />
         ) : (
           <>
-            <p className="font-serif text-[36px] leading-none">{offer?.salary || "No salary yet"}</p>
+            <p className="font-display text-[36px] leading-none">{offer?.salary || "No salary yet"}</p>
             {range && (
               <div className="flex flex-col gap-1">
                 <div className="relative h-1.5 rounded-full bg-track" role="img" aria-label={`Posted range ${postedSalary}; the offer is ${Math.round(range.at * 100)}% of the way up`}>

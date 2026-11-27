@@ -29,7 +29,7 @@ export function WritingStrip({ steps, step }: { steps: readonly string[]; step: 
   return (
     <div role="status" aria-label="Writing" className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[12px] border border-line-card bg-card px-5 py-3.5">
       <div className="flex flex-col gap-0.5">
-        <p className="font-serif text-[20px] leading-tight text-ink">{HEADINGS[steps[current]] ?? "Starting"}</p>
+        <p className="font-display text-[20px] leading-tight text-ink">{HEADINGS[steps[current]] ?? "Starting"}</p>
         <p className="text-meta text-muted">
           Step {current + 1} of {steps.length}
         </p>
@@ -60,7 +60,7 @@ export function WritingPage({ strip, name, waiting }: { strip: ReactNode; name: 
       <div className="flex w-full max-w-[820px] flex-col gap-4">
         {strip}
         <div className="flex flex-col gap-6 bg-white px-[9%] py-[7%] text-[#1f1f1f] shadow-page">
-          <p className="font-serif text-[34px] leading-none">{name}</p>
+          <p className="font-display text-[34px] leading-none">{name}</p>
           <p className="text-meta text-[#6b6b6b]">{waiting}</p>
           <div aria-hidden="true" className="flex flex-col gap-3">
             {BARS.map((width, index) => (

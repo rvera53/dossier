@@ -399,7 +399,7 @@ function PostingCard({ posting, postingUrl, match, onHide }: { posting: string; 
           </button>
         </span>
       </div>
-      <div className="font-serif text-[15.5px] leading-[1.75] whitespace-pre-wrap text-ink">{parts}</div>
+      <div className="font-display text-[15.5px] leading-[1.75] whitespace-pre-wrap text-ink">{parts}</div>
       {highlights.length < match.items.length && (
         <p className="border-t border-line pt-3 text-meta text-muted">
           {highlights.length === 0 ? "None of the requirements are" : `${match.items.length - highlights.length} of the requirements aren't`} marked: they&apos;re worded differently in the posting.

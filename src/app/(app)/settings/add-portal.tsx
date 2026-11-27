@@ -139,7 +139,7 @@ function Preview({ shown, installing, onInstall, onCancel }: { shown: Extract<Re
   return (
     <div className="flex flex-col gap-4 rounded-card border border-line-card p-5">
       <div className="flex flex-col gap-1">
-        <h4 className="font-serif text-section">
+        <h4 className="font-display text-section">
           {preview.name} <span className="text-meta text-muted">version {preview.version}</span>
         </h4>
         {preview.description && <p className="text-sm text-pretty text-muted">{preview.description}</p>}

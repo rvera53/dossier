@@ -22,6 +22,7 @@ const geist = localFont({
   ],
   variable: "--typeface-geist",
   fallback: ["Helvetica", "Arial", "sans-serif"],
+  preload: false,
 });
 
 /** Page and section titles; also a resume theme font. */
@@ -39,6 +40,7 @@ const newsreader = localFont({
   variable: "--typeface-newsreader",
   fallback: ["Georgia", "serif"],
   adjustFontFallback: "Times New Roman",
+  preload: false,
 });
 
 // The remaining fonts are only used on some screens (code-like values, resume
@@ -158,7 +160,6 @@ const inter = localFont({
   ],
   variable: "--typeface-inter",
   fallback: ["Helvetica", "Arial", "sans-serif"],
-  preload: false,
 });
 
 const manrope = localFont({
@@ -170,7 +171,6 @@ const manrope = localFont({
   ],
   variable: "--typeface-manrope",
   fallback: ["Helvetica", "Arial", "sans-serif"],
-  preload: false,
 });
 
 const workSans = localFont({

@@ -62,7 +62,7 @@ export function ApplicationHeader({
           ]}
         />
         <div className="flex min-w-0 items-center gap-2">
-          <h1 title={at ? `${what} at ${at}` : what} className="truncate font-serif text-[26px] leading-[1.2] tracking-[-0.01em]">
+          <h1 title={at ? `${what} at ${at}` : what} className="truncate font-display text-[26px] leading-[1.2] tracking-[-0.01em]">
             {what}
             {at && (
               <>

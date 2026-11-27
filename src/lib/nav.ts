@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, FileText, Gauge, House, Inbox, Rocket, Search, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { Bot, BriefcaseBusiness, FileText, Gauge, Inbox, LayoutDashboard, Rocket, Search, Settings, UserRound, type LucideIcon } from "lucide-react";
 
 // The app's sections, shared by the sidebar and the page bar so they always agree.
 
@@ -14,14 +14,15 @@ const within = (pathname: string, base: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
 /**
- * The sections in groups, as the UI refresh has them (E27-3): Dashboard,
- * then what the user is tracking, where they find work, and their profiles.
- * The last group sits at the bottom.
+ * The sections in groups, as the UI refresh has them (E27-3), named like a
+ * monitoring console (local change): the overview, what to keep an eye on,
+ * where to discover work, and the profiles and setup. The last group sits
+ * at the bottom.
  */
 export const NAV: { label?: string; items: NavItem[]; profiles?: true }[] = [
-  { items: [{ href: "/", label: "Dashboard", icon: House, isActive: (pathname) => pathname === "/" }] },
+  { items: [{ href: "/", label: "Overview", icon: LayoutDashboard, isActive: (pathname) => pathname === "/" }] },
   {
-    label: "Track",
+    label: "Monitor",
     items: [
       {
         href: "/applications",
@@ -31,18 +32,18 @@ export const NAV: { label?: string; items: NavItem[]; profiles?: true }[] = [
         isActive: (pathname) => within(pathname, "/applications") || within(pathname, "/new"),
       },
       { href: "/inbox", label: "Inbox", icon: Inbox },
-    ],
-  },
-  {
-    label: "Find work",
-    items: [
-      { href: "/jobs", label: "Positions", icon: Search },
-      { href: "/startups", label: "Startups", icon: Rocket },
       { href: "/agent", label: "Agent", icon: Bot },
     ],
   },
   {
-    label: "Your profiles",
+    label: "Discover",
+    items: [
+      { href: "/jobs", label: "Positions", icon: Search },
+      { href: "/startups", label: "Startups", icon: Rocket },
+    ],
+  },
+  {
+    label: "Configure",
     // The sidebar lists each profile here (E27-5); these two are the rail's icons and the page bar's sections.
     profiles: true,
     items: [

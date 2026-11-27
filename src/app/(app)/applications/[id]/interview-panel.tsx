@@ -125,7 +125,7 @@ function NextRound({ applicationId, round, timeZone, inCalendar }: { application
         <span aria-hidden="true" className="size-1.5 rounded-full bg-status-interview" />
         Next interview · round {round.round}
       </p>
-      <p className="font-serif text-[26px] leading-tight">{round.at ? formatDateTime(round.at, timeZone) : "No date yet"}</p>
+      <p className="font-display text-[26px] leading-tight">{round.at ? formatDateTime(round.at, timeZone) : "No date yet"}</p>
       {(round.minutes || round.place) && <p className="text-[13.5px]">{[round.minutes && `${round.minutes} min`, round.place].filter(Boolean).join(" · ")}</p>}
       {round.people.trim() && (
         <ul className="text-[13.5px]">

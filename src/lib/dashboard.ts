@@ -65,7 +65,29 @@ export type NeedsYouItem = {
   action: "Answer" | "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date";
   /** Where the button opens, when not the application's first tab. */
   tab?: "conversation";
+  /** How soon it wants doing, for the dashboard's priority column (local change). */
+  priority: NeedsYouPriority;
 };
+
+/**
+ * Local change: High is something waiting on you now (a reply, an offer, an
+ * interview this week); Medium is due this week or overdue (a follow-up, a
+ * draft's deadline, an interview to report on); Low can wait (no date).
+ */
+export const NEEDS_YOU_PRIORITIES = ["high", "medium", "low"] as const;
+export type NeedsYouPriority = (typeof NEEDS_YOU_PRIORITIES)[number];
+
+const priorityOf = (action: NeedsYouItem["action"], dated: boolean): NeedsYouPriority =>
+  action === "Answer" || action === "Review offer" || action === "Prepare" ? "high" : dated ? "medium" : "low";
+
+/** A posting scored in the last week, for "Best matches this week" (local change). */
+export type TopMatch = { id: string; title: string; company: string; place: string; url: string; covered: number; total: number; fit: string };
+
+/** The week's scores: how many postings were scored, and the best ones still kept in Positions. */
+export type WeeklyMatches = { scored: number; top: TopMatch[] };
+
+/** How many of the week's best the dashboard shows. */
+export const TOP_MATCHES = 4;
 
 /** One week of the activity chart (E9-8): applications started and sent in it. */
 export type WeekActivity = {
@@ -257,10 +279,10 @@ function needsYou(
     const base = { id, company, role, status };
     const waiting = replies?.get(id);
     const flag = applicationFlag({ ...application, waitingReplies: waiting?.count ?? 0 }, { now, quietDays, timeZone });
-    const due = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due">, text: string | null = flag ? flagInLine(flag.text) : null) =>
-      dated.push({ at: flag?.due?.getTime() ?? -Infinity, item: { ...base, ...item, due: text, soon: true } });
-    const later = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due">) =>
-      undated.push({ updated: application.updatedAt.getTime(), item: { ...base, ...item, due: null, soon: false } });
+    const due = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due" | "priority">, text: string | null = flag ? flagInLine(flag.text) : null) =>
+      dated.push({ at: flag?.due?.getTime() ?? -Infinity, item: { ...base, ...item, due: text, soon: true, priority: priorityOf(item.action, true) } });
+    const later = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due" | "priority">) =>
+      undated.push({ updated: application.updatedAt.getTime(), item: { ...base, ...item, due: null, soon: false, priority: priorityOf(item.action, false) } });
 
     if (flag?.kind === "reply" && waiting) {
       // A reply waiting for an answer comes first, in place of the application's other item (E15-3).
@@ -291,8 +313,11 @@ function needsYou(
     }
   }
 
-  return [
+  const ordered = [
     ...dated.sort((a, b) => a.at - b.at).map((entry) => entry.item),
     ...undated.sort((a, b) => UNDATED_ORDER.indexOf(a.item.status) - UNDATED_ORDER.indexOf(b.item.status) || b.updated - a.updated).map((entry) => entry.item),
   ];
+  // By priority first (local change); within one, the order above, which a stable sort keeps.
+  const rank = (item: NeedsYouItem) => NEEDS_YOU_PRIORITIES.indexOf(item.priority);
+  return ordered.sort((a, b) => rank(a) - rank(b));
 }

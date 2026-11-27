@@ -169,7 +169,7 @@ describe("Needs you (E28-4)", () => {
   const draft = (id: string, deadline: string | null) => app(id, { status: "DRAFT", furthestStage: null, deadline: deadline ? new Date(deadline) : null });
   const rows = (items: ReturnType<typeof dashboardFigures>["needsYou"]) => items.map(({ id, reason, due, soon, action }) => [id, reason, due, soon, action]);
 
-  it("puts what's due this week first, soonest first, then what has no date", () => {
+  it("puts what waits on you first, then what's due this week, soonest first, then what has no date (local change)", () => {
     const figures = dashboardFigures(
       [
         interview("undated", null),
@@ -188,17 +188,20 @@ describe("Needs you (E28-4)", () => {
       options,
     );
     expect(rows(figures.needsYou)).toEqual([
+      // High: interviews this week and offers.
+      ["tomorrow", "Interview.", "tomorrow, 09:30", true, "Prepare"],
+      ["thursday", "Interview.", "Thu 1 Oct, 14:00", true, "Prepare"],
+      ["offer", "An offer is waiting on your decision.", null, false, "Review offer"],
+      // Medium: the rest of what's due, soonest first.
       ["quiet", "Sent Mon 14 Sep, no reply.", "quiet for 14 days", true, "Follow up"],
       ["past", "Your interview was on Fri 25 Sep. How did it go?", null, true, "Update"],
       ["missed", "Still a draft.", "apply by Sat 26 Sep · passed", true, "Finish draft"],
-      ["tomorrow", "Interview.", "tomorrow, 09:30", true, "Prepare"],
-      ["thursday", "Interview.", "Thu 1 Oct, 14:00", true, "Prepare"],
       ["friday", "Still a draft.", "apply by Fri 2 Oct · 4 days", true, "Finish draft"],
-      // No date: offers, then interviews, then drafts.
-      ["offer", "An offer is waiting on your decision.", null, false, "Review offer"],
+      // Low: no date, interviews before drafts.
       ["undated", "You're interviewing. Add the next interview's date.", null, false, "Add the date"],
       ["no-deadline", "Still a draft. Ready when you are.", null, false, "Finish draft"],
     ]);
+    expect(figures.needsYou.map((item) => item.priority)).toEqual(["high", "high", "high", "medium", "medium", "medium", "medium", "low", "low"]);
   });
 
   it("says today or tomorrow in the user's time zone", () => {

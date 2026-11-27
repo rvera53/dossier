@@ -27,8 +27,8 @@ const figures: DashboardFigures = {
   heardBackPercent: 71,
   reachedInterview: 3,
   needsYou: [
-    { id: "brightline", company: "Brightline Transit", role: "Senior Service Designer", status: "DRAFT", reason: "Still a draft.", due: "apply by Thu 1 Oct", soon: true, action: "Finish draft" },
-    { id: "oaken", company: "Oaken Studio", role: "Design Systems Lead", status: "OFFER", reason: "An offer is waiting on your decision.", due: null, soon: false, action: "Review offer" },
+    { id: "brightline", company: "Brightline Transit", role: "Senior Service Designer", status: "DRAFT", reason: "Still a draft.", due: "apply by Thu 1 Oct", soon: true, action: "Finish draft", priority: "medium" },
+    { id: "oaken", company: "Oaken Studio", role: "Design Systems Lead", status: "OFFER", reason: "An offer is waiting on your decision.", due: null, soon: false, action: "Review offer", priority: "high" },
   ],
   weeks: [],
   overall: { sent: 7, heardBack: 5 },
@@ -74,15 +74,33 @@ describe("the dashboard (E9-7)", () => {
     expect(within(search).getByRole("radiogroup", { name: "Period" })).toBeInTheDocument();
     expect(within(search).getByRole("radio", { name: "Last 30 days" })).toBeChecked();
     expect(within(search).getByRole("region", { name: "Your funnel" })).toBeInTheDocument();
-    const week = screen.getByRole("region", { name: "This week · not affected by the period" });
-    expect(within(week).getByRole("region", { name: "Needs you" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "This week · not affected by the period" })).toBeInTheDocument();
+    // Needs you is about now, under both zones (local change).
+    expect(within(search).queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Needs you" })).toBeInTheDocument();
   });
 
-  it("shows the funnel with its figures and notes, in words", () => {
+  it("shows the key figures as tiles (local change)", () => {
+    render(<Dashboard {...props} />);
+    const tiles = screen.getByRole("region", { name: "Key figures" });
+    expect(within(tiles).getAllByRole("term").map((term) => term.textContent)).toEqual(["Applications", "Sent", "Heard back", "Reached interview", "Offers"]);
+    expect(within(tiles).getAllByRole("definition").map((value) => value.textContent)).toEqual([
+      "9",
+      "2 still drafts",
+      "7",
+      "Everything you've sent",
+      "71%",
+      "5 of 7 sent",
+      "3",
+      "Interviews and beyond",
+      "2",
+      "Offers and beyond",
+    ]);
+  });
+
+  it("shows the funnel as bars with its notes, in words", () => {
     render(<Dashboard {...props} />);
     const funnel = screen.getByRole("region", { name: "Your funnel" });
-    expect(within(funnel).getAllByRole("definition").map((value) => value.textContent)).toEqual(["7", "71%", "3", "2"]);
-    expect(within(funnel).getByText("offers")).toBeInTheDocument();
     expect(within(funnel).getAllByRole("listitem").map((step) => step.textContent)).toEqual([
       "Sent7Everything you've sent",
       "Screening571% of sent",
@@ -103,32 +121,45 @@ describe("the dashboard (E9-7)", () => {
     expect(within(standing).getByRole("link", { name: /^Sent/ })).toHaveAttribute("href", "/applications?status=sent");
   });
 
-  it("lists what needs you, each row's button opening its application (E28-4)", () => {
+  it("lists what needs you as a table with its priority, each row's button opening its application (E28-4, local change)", () => {
     render(<Dashboard {...props} />);
     const needs = screen.getByRole("region", { name: "Needs you" });
-    const [draft, offer] = within(needs).getAllByRole("listitem");
-    expect(draft).toHaveTextContent("Brightline Transit · Senior Service DesignerStill a draft. · apply by Thu 1 Oct");
+    expect(within(within(needs).getByRole("list", { name: "By priority" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "High 1",
+      "Medium 1",
+      "Low 0",
+    ]);
+    const [, draft, offer] = within(needs).getAllByRole("row");
+    expect(within(draft).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "Medium",
+      "Senior Service DesignerBrightline Transit",
+      "Draft",
+      "Still a draft.",
+      "apply by Thu 1 Oct",
+      "Finish draft for Brightline Transit, Senior Service Designer",
+    ]);
     expect(within(draft).getByText("apply by Thu 1 Oct")).toHaveClass("text-warning");
     expect(within(draft).getByRole("link", { name: "Finish draft for Brightline Transit, Senior Service Designer" })).toHaveAttribute("href", "/applications/brightline");
     expect(within(offer).getByRole("link", { name: /^Review offer/ })).toHaveAttribute("href", "/applications/oaken");
-    expect(offer).not.toHaveTextContent(" · null");
+    expect(within(offer).getAllByRole("cell")[4]).toHaveTextContent("No date");
   });
 
   it("opens a reply on the Conversation tab", () => {
-    const reply = { id: "meridian", company: "Meridian Bank", role: "Product Designer", status: "SENT" as const, reason: "A reply is waiting: Invites you to a call.", due: null, soon: true, action: "Answer" as const, tab: "conversation" as const };
+    const reply = { id: "meridian", company: "Meridian Bank", role: "Product Designer", status: "SENT" as const, reason: "A reply is waiting: Invites you to a call.", due: null, soon: true, action: "Answer" as const, tab: "conversation" as const, priority: "high" as const };
     render(<Dashboard {...props} figures={{ ...figures, needsYou: [reply] }} />);
     expect(screen.getByRole("link", { name: /^Answer/ })).toHaveAttribute("href", "/applications/meridian?tab=conversation");
   });
 
-  it("shows six rows, then the rest on Show all", async () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({ ...figures.needsYou[1], id: `offer-${index}`, company: `Company ${index}` }));
+  it("shows eight rows, then the rest on Show all", async () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ ...figures.needsYou[1], id: `offer-${index}`, company: `Company ${index}` }));
     render(<Dashboard {...props} figures={{ ...figures, needsYou: many }} />);
     const needs = screen.getByRole("region", { name: "Needs you" });
-    expect(within(needs).getAllByRole("listitem")).toHaveLength(6);
-    await userEvent.click(within(needs).getByRole("button", { name: "Show all 8" }));
-    expect(within(needs).getAllByRole("listitem")).toHaveLength(8);
+    // The header row and one per item.
+    expect(within(needs).getAllByRole("row")).toHaveLength(9);
+    await userEvent.click(within(needs).getByRole("button", { name: "Show all 10" }));
+    expect(within(needs).getAllByRole("row")).toHaveLength(11);
     await userEvent.click(within(needs).getByRole("button", { name: "Show fewer" }));
-    expect(within(needs).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(needs).getAllByRole("row")).toHaveLength(9);
   });
 
   it("sets how long without news before a follow-up is suggested (E9-9)", async () => {
@@ -160,6 +191,29 @@ describe("the dashboard (E9-7)", () => {
     expect(screen.getByText("All caught up. Nice.")).toBeInTheDocument();
   });
 
+  it("shows the week's best matches by what they cover, linking to each posting (local change)", () => {
+    const matches = {
+      scored: 21,
+      top: [
+        { id: "p1", title: "Senior IT Support Engineer", company: "Zable", place: "Mexico City", url: "https://example.org/zable", covered: 5, total: 7, fit: "Strong fit" },
+        { id: "p2", title: "Sr MDM Engineer", company: "Unisys", place: "", url: "", covered: 3, total: 6, fit: "Good fit" },
+      ],
+    };
+    render(<Dashboard {...props} matches={matches} />);
+    const region = screen.getByRole("region", { name: "Best matches this week" });
+    expect(within(region).getByText("21 postings scored")).toBeInTheDocument();
+    expect(within(region).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["5/7Senior IT Support EngineerZable · Mexico City · Strong fit", "3/6Sr MDM EngineerUnisys · Good fit"]);
+    expect(within(region).getByRole("link", { name: "Senior IT Support Engineer" })).toHaveAttribute("href", "https://example.org/zable");
+    expect(within(region).getByRole("link", { name: "Sr MDM Engineer" })).toHaveAttribute("href", "/jobs");
+  });
+
+  it("points to Positions before anything was scored this week", () => {
+    render(<Dashboard {...props} matches={{ scored: 0, top: [] }} />);
+    const region = screen.getByRole("region", { name: "Best matches this week" });
+    expect(within(region).getByText("Nothing scored yet")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Positions" })).toHaveAttribute("href", "/jobs");
+  });
+
   it("welcomes a new user", () => {
     render(<Dashboard {...props} empty figures={{ ...figures, sent: 0 }} />);
     expect(screen.getByRole("heading", { name: "Welcome to Dossier" })).toBeInTheDocument();
@@ -171,7 +225,9 @@ describe("the dashboard (E9-7)", () => {
     const calendar = <section aria-label="Calendar" />;
     const { rerender } = render(<Dashboard {...props} calendar={calendar} />);
     const region = screen.getByRole("region", { name: "Calendar" });
-    expect(screen.getByRole("region", { name: "Needs you" }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // In this week's column, with Needs you under both zones (local change).
+    expect(within(screen.getByRole("region", { name: "This week · not affected by the period" })).getByRole("region", { name: "Calendar" })).toBe(region);
+    expect(region.compareDocumentPosition(screen.getByRole("region", { name: "Needs you" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Not among the cards, which dim while another period loads.
     expect(screen.getByRole("region", { name: "Your funnel" }).parentElement!.contains(region)).toBe(false);
     // A new user has the calendar too.

@@ -34,6 +34,7 @@ import { postingsOfSearch } from "@/lib/library";
 import { loadSearch, runSearch, showMoreFor } from "@/lib/posting-searches";
 import { foundFromPosting, storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
+import { recordConnectorUse } from "@/lib/usage-data";
 import { loadProfile } from "@/lib/profile-data";
 import { withoutSectionsOff } from "@/lib/resume-sections";
 import { levelsProblem, listProfiles, loadProfileLevels, loadProfileSettings, loadProfileWorkplace, profileNamed } from "@/lib/profiles";
@@ -211,6 +212,16 @@ export function createDossierServer(origin: string): McpServer {
     },
   );
 
+  // Local change: each call that's answered counts on the Usage screen;
+  // save_job_scores counts its postings itself.
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: unknown, handler: (...args: unknown[]) => Promise<CallToolResult>) =>
+    register(name, config as never, (async (...args: unknown[]) => {
+      const result = await handler(...args);
+      if (!result.isError && name !== "save_job_scores") await recordConnectorUse(name);
+      return result;
+    }) as never)) as typeof server.registerTool;
+
   server.registerTool(
     "get_profile",
     {
@@ -336,6 +347,7 @@ export function createDossierServer(origin: string): McpServer {
             answersSchema.extend({
               number: z.number().int().min(1).optional().describe("The posting's number in the search"),
               posting_id: z.string().max(100).optional().describe("Instead of a number: a posting Dossier handed over"),
+              save: z.boolean().optional().describe("Also put it in Saved, as the Save button in Positions does"),
             }),
           )
           .min(1)
@@ -373,9 +385,12 @@ export function createDossierServer(origin: string): McpServer {
         }));
         const fit = fitFromAnswers(factorsFrom({ ...entry, requirements }, entry.requirements.map((requirement) => requirement.text)));
         await saveScore(posting, fit, WRITTEN_IN_CLAUDE, chosen.id);
+        // Local change: Claude can keep the ones worth a second look, as Save does.
+        if (entry.save) await storePosting(posting, { savedAt: new Date(), dismissedAt: null, archivedAt: null });
         const coverage = coverageOf(fit);
         saved.push({ number: entry.number, posting_id: entry.posting_id, title: posting.title, covered: `${coverage.hit} of ${coverage.total}`, fit: fitWords(coverage) });
       }
+      await recordConnectorUse("save_job_scores", saved.length);
       return text({ saved, not_found: missing.length > 0 ? missing : undefined, link: linkTo(search_id ? `/jobs?search=${search_id}` : "/jobs?view=saved") });
     },
   );

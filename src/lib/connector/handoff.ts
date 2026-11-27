@@ -4,6 +4,7 @@ import { fullText } from "@/lib/job-search/find";
 import type { FoundPosting } from "@/lib/job-search/search";
 import { storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
+import { recordConnectorUse } from "@/lib/usage-data";
 
 import { connectorSince } from "./oauth";
 
@@ -62,6 +63,7 @@ function promptFor(kind: Handoff, ref: string, about: string, profile = ""): str
 export async function handOffFoundPosting(posting: FoundPosting, kind: Handoff): Promise<string> {
   const text = posting.complete ? posting.description : await fullText(posting);
   const stored = await storePosting(text ? { ...posting, description: text, complete: true } : posting);
+  await recordConnectorUse(`handoff-${kind}`);
   return claudeChatUrl(promptFor(kind, `with posting_id "${stored.id}"`, describe(posting.title, posting.company)));
 }
 
@@ -75,6 +77,7 @@ export async function handOffPastedPosting({ text, url, profile = "" }: { text: 
     data: { text, url, expiresAt: new Date(now.getTime() + PASTE_DAYS * 24 * 60 * 60 * 1000) },
     select: { id: true },
   });
+  await recordConnectorUse("handoff-write");
   return claudeChatUrl(promptFor("write", `with paste_id "${paste.id}"`, "", profile.slice(0, 100)));
 }
 

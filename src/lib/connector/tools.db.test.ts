@@ -359,4 +359,25 @@ describe("the Claude connector's tools (#221)", () => {
     expect(await tool("save_job_scores", { scores: [{ posting_id: row.id, ...answers }] })).toMatchObject({ isError: true, text: expect.stringContaining("Set the levels for") });
     expect((await tool("get_profile")).json).not.toHaveProperty("jobsItsFor");
   });
+
+  it("counts what Claude did for the Usage screen: each answered call, and each posting scored (local change)", async () => {
+    const one = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u1", title: "A" } });
+    const two = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "u2", title: "B" } });
+    await tool("get_profile", {});
+    await tool("save_job_scores", { scores: [{ posting_id: one.id, ...answers }, { posting_id: two.id, ...answers }, { posting_id: "gone", ...answers }] });
+    await tool("check_draft", { draft_id: "nope" });
+    const rows = await prisma().connectorUsage.findMany({ orderBy: { createdAt: "asc" } });
+    expect(rows.map(({ tool, count }) => ({ tool, count }))).toEqual([
+      { tool: "get_profile", count: 1 },
+      { tool: "save_job_scores", count: 2 },
+    ]);
+  });
+
+  it("puts the postings it's asked to in Saved (local change)", async () => {
+    const keep = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "s1", title: "Keep" } });
+    const skip = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "s2", title: "Skip" } });
+    await tool("save_job_scores", { scores: [{ posting_id: keep.id, save: true, ...answers }, { posting_id: skip.id, ...answers }] });
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: keep.id } })).savedAt).not.toBeNull();
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: skip.id } })).savedAt).toBeNull();
+  });
 });

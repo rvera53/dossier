@@ -172,6 +172,58 @@
   }
 }
 
+/* The sidebar's dark rail (local change): what it holds takes the dark
+   scheme's colours in both schemes. light-dark() doesn't follow a nested
+   color-scheme for these tokens, so they're set here outright. */
+@utility rail {
+  color-scheme: dark;
+  --color-paper: #1a1917;
+  --color-sidebar: #1a1917;
+  --color-surface: #22201d;
+  --color-card: #2a2825;
+  --color-canvas: #141311;
+  --color-input: #1e1c1a;
+  --color-ink: #f0ede7;
+  --color-document: #e5e1d9;
+  --color-muted: #aaa59c;
+  --color-faint: #6e6961;
+  --color-primary: #ebe7df;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #1d1c1a;
+  --color-primary-text: #f0ede7;
+  --color-focus: #f0ede7;
+  --color-inverse: #3b3834;
+  --color-on-inverse: #f0ede7;
+  --color-on-inverse-muted: rgb(240 237 231 / 0.82);
+  --color-line: rgb(240 237 231 / 0.07);
+  --color-line-card: rgb(240 237 231 / 0.1);
+  --color-line-field: rgb(240 237 231 / 0.14);
+  --color-line-input: rgb(240 237 231 / 0.42);
+  --color-line-control: rgb(240 237 231 / 0.14);
+  --color-line-popover: rgb(240 237 231 / 0.12);
+  --color-line-strong: rgb(240 237 231 / 0.24);
+  --color-hover: rgb(240 237 231 / 0.07);
+  --color-selected: rgb(240 237 231 / 0.1);
+  --color-track: rgb(240 237 231 / 0.08);
+  --color-toggle-off: rgb(240 237 231 / 0.42);
+  --color-danger: #f87171;
+  --color-error: #f87171;
+  --color-error-strong: #fca5a5;
+  --color-danger-fill: #c4320a;
+  --color-danger-fill-hover: #9a3a2c;
+  --color-danger-surface: rgb(239 68 68 / 0.14);
+  --color-danger-line: rgb(239 68 68 / 0.35);
+  --color-danger-control: rgb(239 68 68 / 0.55);
+  --color-danger-disabled: #5c2a2a;
+  --color-warning: #fbbf24;
+  --color-warning-surface: rgb(245 158 11 / 0.14);
+  --color-warning-line: rgb(245 158 11 / 0.4);
+  --color-success: #4ade80;
+  --color-flash: rgb(240 200 90 / 0.16);
+  --color-status-draft: #827c73;
+  --color-status-declined: #958f86;
+}
+
 /* Registered as a colour, so light-dark() resolves on :root with the page's
    scheme and the sidebar inherits the result, though it sets its own scheme
    to dark for what it holds (local change). */

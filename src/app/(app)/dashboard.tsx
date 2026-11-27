@@ -241,7 +241,7 @@ function Funnel({ figures }: { figures: DashboardFigures }) {
               <div className="flex items-baseline gap-2 text-sm">
                 <span className="flex-1">{label}</span>
                 <span className="font-semibold tabular-nums">{step.count}</span>
-                <span className="w-[130px] text-right text-meta text-muted">{note(index)}</span>
+                <span className="w-[150px] text-right text-meta whitespace-nowrap text-muted">{note(index)}</span>
               </div>
               <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-track">
                 <div className="h-full rounded-full" style={{ width: sent > 0 ? `${(step.count / sent) * 100}%` : 0, backgroundColor: color }} />

@@ -19,6 +19,7 @@ export type SourceCredentials = {
   JOBICY: Record<string, never>;
   WEWORKREMOTELY: Record<string, never>;
   LINKEDIN: Record<string, never>;
+  COMPUTRABAJO: Record<string, never>;
   PASTED: Record<string, never>;
 };
 

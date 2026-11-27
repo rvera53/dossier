@@ -49,6 +49,7 @@ describe("JobSearchSection", () => {
       "Jobicy",
       "We Work Remotely",
       "LinkedIn",
+      "Computrabajo",
       "Off",
     ]);
     expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
@@ -142,6 +143,7 @@ describe("JobSearchSection", () => {
       "Jobicy",
       "We Work Remotely",
       "LinkedIn",
+      "Computrabajo",
       "Off",
     ]);
   });

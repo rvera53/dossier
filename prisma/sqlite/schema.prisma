@@ -678,6 +678,7 @@ enum PostingSource {
   REMOTIVE
   JOBICY
   WEWORKREMOTELY
+  COMPUTRABAJO
   HIMALAYAS
   LINKEDIN
   /// Pasted or fetched in New application and kept to be scored (local change).

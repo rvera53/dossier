@@ -8,6 +8,7 @@ import { JobSearchError, jobSearchError } from "./errors";
 import { fitsExperience } from "./experience";
 import { adzuna } from "./adzuna";
 import { arbeitsagentur } from "./arbeitsagentur";
+import { computrabajo } from "./computrabajo";
 import { freehire } from "./freehire";
 import { himalayas } from "./himalayas";
 import { jobicy } from "./jobicy";
@@ -37,6 +38,7 @@ const ADAPTERS: { [S in JobSource]: JobSourceAdapter<S> } = {
   JOBICY: jobicy,
   WEWORKREMOTELY: weworkremotely,
   LINKEDIN: linkedin,
+  COMPUTRABAJO: computrabajo,
   PASTED: pasted,
 };
 

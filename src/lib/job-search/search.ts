@@ -23,6 +23,7 @@ export const JOB_SOURCES = [
   PostingSource.JOBICY,
   PostingSource.WEWORKREMOTELY,
   PostingSource.LINKEDIN,
+  PostingSource.COMPUTRABAJO,
 ] as const;
 export type JobSource = PostingSource;
 /** A source Find jobs can search; PASTED is only where a stored posting came from (local change). */

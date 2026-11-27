@@ -177,7 +177,7 @@ export function createDossierServer(origin: string): McpServer {
       title: "Search for jobs",
       description:
         "Searches the job source set up in Dossier's settings, or the one given as source, and keeps the search in Find jobs → Past searches. Each search uses one search from the user's plan with that source. " +
-        "Sources: jsearch, adzuna, arbeitsagentur, himalayas, remotive, jobicy, weworkremotely (remote job boards, free) and linkedin (unofficial). " +
+        "Sources: jsearch, adzuna, arbeitsagentur, himalayas, remotive, jobicy, weworkremotely (remote job boards, free), linkedin (unofficial) and computrabajo (Mexico and Latin America, unofficial). " +
         "Returns a search_id and numbered postings; pass both to get_posting, save_job_scores or save_application, or the search_id to more_jobs.",
       inputSchema: z.object({
         keywords: z.string().trim().min(1).max(200).describe("Job title, skill or company, e.g. 'product designer'"),

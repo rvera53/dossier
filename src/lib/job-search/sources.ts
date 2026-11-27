@@ -45,6 +45,9 @@ export type SourceInfo = {
   radius: boolean;
 };
 
+/** The countries Computrabajo has a site for, at <code>.computrabajo.com (local change). */
+export const COMPUTRABAJO_COUNTRIES = ["mx", "co", "ar", "pe", "cl", "ec", "ve", "cr", "gt", "sv", "hn", "ni", "pa", "do", "uy", "py", "bo"] as const;
+
 export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
   JSEARCH: {
     name: "JSearch",
@@ -163,6 +166,18 @@ export const SOURCE_INFO: Record<JobSource, SourceInfo> = {
     attribution: null,
     attributionLink: null,
     countries: null,
+    radius: false,
+  },
+  // Local change: read from its pages, like LinkedIn, on its site for each country.
+  COMPUTRABAJO: {
+    name: "Computrabajo",
+    description: "Computrabajo's job search for Mexico and Latin America, read from its public pages. Unofficial: it can stop working at any time.",
+    tag: "Latin America · free, no key · unofficial",
+    keyUrl: null,
+    quotaPeriod: null,
+    attribution: "Jobs by Computrabajo",
+    attributionLink: { home: "https://mx.computrabajo.com", local: /^[a-z]{2}\.computrabajo\.com$/ },
+    countries: [...COMPUTRABAJO_COUNTRIES],
     radius: false,
   },
 };

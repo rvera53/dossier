@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, FileText, Gauge, House, Inbox, Rocket, Search, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { Bot, BriefcaseBusiness, FileText, Gauge, Inbox, LayoutDashboard, Rocket, Search, Settings, UserRound, type LucideIcon } from "lucide-react";
 
 // The app's sections, shared by the sidebar and the page bar so they always agree.
 
@@ -13,22 +13,16 @@ export type NavItem = {
 const within = (pathname: string, base: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
-/** The sections in groups; the last group sits at the bottom. */
+/**
+ * The sections in groups, like a monitoring console (local change): what's
+ * going on, where to look for more, and how Dossier is set up. The last
+ * group sits at the bottom.
+ */
 export const NAV: { label?: string; items: NavItem[] }[] = [
-  { items: [{ href: "/", label: "Dashboard", icon: House, isActive: (pathname) => pathname === "/" }] },
+  { items: [{ href: "/", label: "Overview", icon: LayoutDashboard, isActive: (pathname) => pathname === "/" }] },
   {
-    label: "You",
+    label: "Monitor",
     items: [
-      { href: "/profile", label: "Profile", icon: UserRound },
-      { href: "/resume", label: "Base resume", icon: FileText },
-    ],
-  },
-  {
-    label: "Job search",
-    items: [
-      { href: "/jobs", label: "Find jobs", icon: Search },
-      { href: "/startups", label: "Startups", icon: Rocket },
-      { href: "/agent", label: "Agent", icon: Bot },
       {
         href: "/applications",
         label: "Applications",
@@ -37,10 +31,21 @@ export const NAV: { label?: string; items: NavItem[] }[] = [
         isActive: (pathname) => within(pathname, "/applications") || within(pathname, "/new"),
       },
       { href: "/inbox", label: "Inbox", icon: Inbox },
+      { href: "/agent", label: "Agent", icon: Bot },
     ],
   },
   {
+    label: "Discover",
     items: [
+      { href: "/jobs", label: "Find jobs", icon: Search },
+      { href: "/startups", label: "Startups", icon: Rocket },
+    ],
+  },
+  {
+    label: "Configure",
+    items: [
+      { href: "/profile", label: "Profile", icon: UserRound },
+      { href: "/resume", label: "Base resume", icon: FileText },
       // Tokens used per AI task (#290).
       { href: "/usage", label: "Usage", icon: Gauge },
       { href: "/settings", label: "Settings", icon: Settings },

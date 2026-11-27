@@ -27,8 +27,8 @@ const figures: DashboardFigures = {
   heardBackPercent: 71,
   reachedInterview: 3,
   attention: [
-    { id: "oaken", company: "Oaken Studio", role: "Design Systems Lead", status: "OFFER", reason: "An offer is waiting on your decision.", action: "Review" },
-    { id: "brightline", company: "Brightline Transit", role: "Senior Service Designer", status: "DRAFT", reason: "Still a draft, and applications close 3 Oct.", action: "Finish" },
+    { id: "oaken", company: "Oaken Studio", role: "Design Systems Lead", status: "OFFER", reason: "An offer is waiting on your decision.", action: "Review", priority: "high", quietFor: 2 },
+    { id: "brightline", company: "Brightline Transit", role: "Senior Service Designer", status: "DRAFT", reason: "Still a draft, and applications close 3 Oct.", action: "Finish", priority: "low", quietFor: 12 },
   ],
   weeks: [],
 };
@@ -58,10 +58,27 @@ describe("the dashboard (E9-7)", () => {
     expect(screen.getByText("Nothing sent in the last 90 days. Your next application is only a paste away.")).toBeInTheDocument();
   });
 
-  it("shows the funnel with its figures and notes, in words", () => {
+  it("shows the key figures as tiles", () => {
+    render(<Dashboard {...props} />);
+    const tiles = screen.getByRole("region", { name: "Key figures" });
+    expect(within(tiles).getAllByRole("term").map((term) => term.textContent)).toEqual(["Applications", "Sent", "Heard back", "Reached interview", "Offers"]);
+    expect(within(tiles).getAllByRole("definition").map((value) => value.textContent)).toEqual([
+      "9",
+      "2 still drafts",
+      "7",
+      "Everything you've sent",
+      "71%",
+      "5 of 7 sent",
+      "3",
+      "Interviews and beyond",
+      "2",
+      "Offers and beyond",
+    ]);
+  });
+
+  it("shows the funnel with its notes, in words", () => {
     render(<Dashboard {...props} />);
     const funnel = screen.getByRole("region", { name: "Your funnel" });
-    expect(within(funnel).getAllByRole("definition").map((value) => value.textContent)).toEqual(["7", "71%", "3"]);
     expect(within(funnel).getAllByRole("listitem").map((step) => step.textContent)).toEqual([
       "Sent7Everything you've sent",
       "Screening571% of sent",
@@ -80,13 +97,25 @@ describe("the dashboard (E9-7)", () => {
     expect(accepted).toHaveClass("text-muted");
   });
 
-  it("lists what's worth a look, each opening its application", () => {
+  it("lists what needs attention as a table with its priority, each row opening its application", () => {
     render(<Dashboard {...props} />);
-    const attention = screen.getByRole("region", { name: "Worth a look" });
-    expect(within(attention).getByText("2 things")).toBeInTheDocument();
-    const [offer] = within(attention).getAllByRole("link");
-    expect(offer).toHaveAttribute("href", "/applications/oaken");
-    expect(offer).toHaveTextContent("Oaken Studio, Design Systems LeadAn offer is waiting on your decision.Review →");
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    expect(within(within(attention).getByRole("list", { name: "By priority" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "High 1",
+      "Medium 0",
+      "Low 1",
+    ]);
+    const [, offer, brightline] = within(attention).getAllByRole("row");
+    expect(within(offer).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "High",
+      "Design Systems LeadOaken Studio",
+      "Offer",
+      "An offer is waiting on your decision.",
+      "2d",
+      "Review",
+    ]);
+    expect(within(offer).getByRole("link", { name: "Review: Oaken Studio, Design Systems Lead" })).toHaveAttribute("href", "/applications/oaken");
+    expect(within(brightline).getAllByRole("cell")[0]).toHaveTextContent("Low");
   });
 
   it("flags an interview today or tomorrow (E9-9)", () => {
@@ -98,17 +127,19 @@ describe("the dashboard (E9-7)", () => {
       reason: "Interview tomorrow at 14:00. Worth re-reading your tailored letter first.",
       action: "Open" as const,
       soon: true,
+      priority: "high" as const,
+      quietFor: 0,
     };
     render(<Dashboard {...props} figures={{ ...figures, attention: [interview, ...figures.attention] }} />);
-    const [first, second] = within(screen.getByRole("region", { name: "Worth a look" })).getAllByRole("link");
-    expect(first).toHaveTextContent("Northstar Health, Lead Product DesignerSoonInterview tomorrow at 14:00.");
+    const [, first, second] = within(screen.getByRole("region", { name: "Needs attention" })).getAllByRole("row");
+    expect(first).toHaveTextContent("Lead Product DesignerSoonNorthstar Health");
     expect(second).not.toHaveTextContent("Soon");
   });
 
   it("sets how long without news before a follow-up is suggested (E9-9)", async () => {
     const user = userEvent.setup();
     render(<Dashboard {...props} quietDays={7} />);
-    const threshold = within(screen.getByRole("region", { name: "Worth a look" })).getByLabelText("Suggest a follow-up after");
+    const threshold = within(screen.getByRole("region", { name: "Needs attention" })).getByLabelText("Suggest a follow-up after");
     expect(threshold).toHaveValue("7");
     expect(within(threshold).getAllByRole("option").map((option) => option.textContent)).toEqual([
       "3 days",
@@ -141,11 +172,33 @@ describe("the dashboard (E9-7)", () => {
     expect(screen.queryByRole("region", { name: "Your funnel" })).not.toBeInTheDocument();
   });
 
+  it("shows the week's best matches, linking to each posting (local change)", () => {
+    const matches = {
+      scored: 21,
+      top: [
+        { id: "p1", title: "Senior IT Support Engineer", company: "Zable", place: "Mexico City", score: 62, url: "https://example.org/zable" },
+        { id: "p2", title: "Sr MDM Engineer", company: "Unisys", place: "", score: 52, url: "" },
+      ],
+    };
+    render(<Dashboard {...props} matches={matches} />);
+    const region = screen.getByRole("region", { name: "Best matches this week" });
+    expect(within(region).getByText("21 postings scored")).toBeInTheDocument();
+    expect(within(region).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["62Senior IT Support EngineerZable · Mexico City", "52Sr MDM EngineerUnisys"]);
+    expect(within(region).getByRole("link", { name: "Senior IT Support Engineer" })).toHaveAttribute("href", "https://example.org/zable");
+  });
+
+  it("points to Find jobs before anything was scored this week", () => {
+    render(<Dashboard {...props} matches={{ scored: 0, top: [] }} />);
+    const region = screen.getByRole("region", { name: "Best matches this week" });
+    expect(within(region).getByText("Nothing scored yet")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");
+  });
+
   it("shows the calendar after the cards, outside the time filter (E15-6)", () => {
     const calendar = <section aria-label="Calendar" />;
     const { rerender } = render(<Dashboard {...props} calendar={calendar} />);
     const region = screen.getByRole("region", { name: "Calendar" });
-    expect(screen.getByRole("region", { name: "Worth a look" }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Needs attention" }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Not among the cards, which dim while another period loads.
     expect(screen.getByRole("region", { name: "Your funnel" }).parentElement!.contains(region)).toBe(false);
     // A new user has the calendar too.

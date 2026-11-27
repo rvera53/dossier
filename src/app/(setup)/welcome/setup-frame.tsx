@@ -47,7 +47,7 @@ export function SetupFrame({
       <header className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandMark className="size-8" />
-          <span className="font-serif text-[22px] font-medium">Dossier</span>
+          <span className="font-display text-[22px] font-medium">Dossier</span>
         </div>
         {step !== "done" && (
           <Button variant="text" size="sm" onClick={() => void leave()}>
@@ -92,7 +92,7 @@ export function SetupFrame({
 
       <main id="main" className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h1 className="font-serif text-[34px] leading-tight font-medium tracking-[-0.01em]">{title}</h1>
+          <h1 className="font-display text-[34px] leading-tight font-medium tracking-[-0.01em]">{title}</h1>
           {lead && <div className="max-w-[640px] text-[15px] leading-relaxed text-pretty text-muted">{lead}</div>}
         </div>
         {children}

@@ -5,7 +5,7 @@ import { createTestClient, resetDatabase } from "@/test/db";
 import { seedBuiltIns } from "../../prisma/seed/built-ins";
 import { seedDemo } from "../../prisma/seed/demo";
 
-import { loadDashboard } from "./dashboard-data";
+import { loadDashboard, loadWeeklyMatches } from "./dashboard-data";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -39,14 +39,14 @@ describe("loadDashboard against the demo seed (E9-6)", () => {
     expect(figures.byStatus).toEqual({ DRAFT: 2, SENT: 2, SCREENING: 1, INTERVIEW: 1, OFFER: 1, ACCEPTED: 0, REJECTED: 1, DECLINED: 1 });
   });
 
-  it("lists tomorrow's interview, the offer, the drafts and the quiet one", async () => {
+  it("lists tomorrow's interview and the offer, then the quiet one, then the drafts", async () => {
     const figures = await loadDashboard({ timeZone: "Europe/Amsterdam" }, now);
-    expect(figures.attention.map((item) => `${item.company}: ${item.reason}`)).toEqual([
-      "Northstar Health: Interview tomorrow at 14:00. Worth re-reading your tailored letter first.",
-      "Oaken Studio: An offer is waiting on your decision.",
-      "Brightline Transit: Still a draft, and applications close 3 Oct.",
-      "Ledgerly: Still a draft, and applications close 15 Oct.",
-      "Kestrel Maps: No news for 7 days. A short, friendly follow-up could help.",
+    expect(figures.attention.map((item) => `${item.priority} ${item.company}: ${item.reason}`)).toEqual([
+      "high Northstar Health: Interview tomorrow at 14:00. Worth re-reading your tailored letter first.",
+      "high Oaken Studio: An offer is waiting on your decision.",
+      "medium Kestrel Maps: No news for 7 days. A short, friendly follow-up could help.",
+      "low Brightline Transit: Still a draft, and applications close 3 Oct.",
+      "low Ledgerly: Still a draft, and applications close 15 Oct.",
     ]);
     expect(figures.attention[0].soon).toBe(true);
   });
@@ -71,5 +71,37 @@ describe("loadDashboard against the demo seed (E9-6)", () => {
     await prisma().application.updateMany({ where: { company: "Kestrel Maps" }, data: { archivedAt: now } });
     const figures = await loadDashboard({}, now);
     expect(figures.funnel[0].stopped).toEqual({ open: 1, rejected: 0, declined: 0, archived: 1 });
+  });
+});
+
+describe("loadWeeklyMatches (local change)", () => {
+  const score = (externalId: string, value: number, daysAgo = 1) =>
+    prisma().postingScore.create({
+      data: { source: "LINKEDIN", externalId, score: value, reasons: [], redFlags: [], scoredWith: "test", updatedAt: new Date(now.getTime() - daysAgo * 86_400_000) },
+    });
+  const posting = (externalId: string, extra: { title?: string; dismissedAt?: Date } = {}) =>
+    prisma().posting.create({ data: { source: "LINKEDIN", externalId, title: extra.title ?? `Role ${externalId}`, company: "Acme", place: "Remote", url: `https://example.org/${externalId}`, dismissedAt: extra.dismissedAt } });
+
+  it("counts the week's scores and lists the best kept postings, best first", async () => {
+    await prisma().postingScore.deleteMany();
+    await Promise.all(["a", "b", "c", "d", "e", "gone", "untitled"].map((id) => posting(id, id === "gone" ? { dismissedAt: now } : id === "untitled" ? { title: "" } : {})));
+    await Promise.all([
+      score("a", 62), score("b", 58), score("c", 70), score("d", 40), score("e", 55),
+      score("gone", 90), score("untitled", 88), score("unknown", 95), score("old", 99, 9),
+    ]);
+    const matches = await loadWeeklyMatches(now);
+    expect(matches.scored).toBe(8);
+    expect(matches.top.map((match) => [match.title, match.score])).toEqual([
+      ["Role c", 70],
+      ["Role a", 62],
+      ["Role b", 58],
+      ["Role e", 55],
+    ]);
+    expect(matches.top[0]).toMatchObject({ company: "Acme", place: "Remote", url: "https://example.org/c" });
+  });
+
+  it("is empty without scores this week", async () => {
+    await prisma().postingScore.deleteMany();
+    expect(await loadWeeklyMatches(now)).toEqual({ scored: 0, top: [] });
   });
 });

@@ -22,24 +22,27 @@ function currentItem(path: string) {
 }
 
 describe("NavLinks", () => {
-  it("lists the sections in the prototype's order", () => {
+  it("lists the sections in the console's groups", () => {
     render(<NavLinks />);
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Dashboard",
-      "Profile",
-      "Base resume",
-      "Find jobs",
-      "Startups",
-      "Agent",
+      "Overview",
       "Applications",
       "Inbox",
+      "Agent",
+      "Find jobs",
+      "Startups",
+      "Profile",
+      "Base resume",
       "Usage",
       "Settings",
     ]);
+    expect(screen.getByText("Monitor")).toBeTruthy();
+    expect(screen.getByText("Discover")).toBeTruthy();
+    expect(screen.getByText("Configure")).toBeTruthy();
   });
 
   it("marks exactly one current section", () => {
-    expect(currentItem("/")).toEqual(["Dashboard"]);
+    expect(currentItem("/")).toEqual(["Overview"]);
     expect(currentItem("/profile")).toEqual(["Profile"]);
     expect(currentItem("/resume")).toEqual(["Base resume"]);
     expect(currentItem("/jobs")).toEqual(["Find jobs"]);

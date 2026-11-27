@@ -83,7 +83,7 @@ describe("dashboardFigures (E9-6)", () => {
     expect(figures.attention).toEqual([]);
   });
 
-  it("orders what's worth a look: offers, drafts by deadline, quiet ones, interviews", () => {
+  it("orders what's worth a look by priority: offers, then follow-ups and close deadlines, then the rest", () => {
     const figures = dashboardFigures(
       [
         app("interview", { status: "INTERVIEW", furthestStage: "INTERVIEW" }),
@@ -98,16 +98,17 @@ describe("dashboardFigures (E9-6)", () => {
       ],
       now,
     );
-    expect(figures.attention.map(({ id, reason, action }) => [id, reason, action])).toEqual([
-      ["offer", "An offer is waiting on your decision.", "Review"],
-      ["past", "Still a draft, and the deadline was 20 Sep.", "Finish"],
-      ["soon", "Still a draft, and applications close 3 Oct.", "Finish"],
-      ["late", "Still a draft, and applications close 15 Oct.", "Finish"],
-      ["no-deadline", "Still a draft. Ready when you are.", "Finish"],
-      ["quiet-14", "No news for 14 days. A short, friendly follow-up could help.", "Open"],
-      ["quiet-9", "No news for 9 days. A short, friendly follow-up could help.", "Open"],
-      ["interview", "You're interviewing. Add the next interview's date and it shows up here.", "Open"],
+    expect(figures.attention.map(({ id, reason, action, priority }) => [id, reason, action, priority])).toEqual([
+      ["offer", "An offer is waiting on your decision.", "Review", "high"],
+      ["past", "Still a draft, and the deadline was 20 Sep.", "Finish", "medium"],
+      ["quiet-14", "No news for 14 days. A short, friendly follow-up could help.", "Open", "medium"],
+      ["quiet-9", "No news for 9 days. A short, friendly follow-up could help.", "Open", "medium"],
+      ["soon", "Still a draft, and applications close 3 Oct.", "Finish", "low"],
+      ["late", "Still a draft, and applications close 15 Oct.", "Finish", "low"],
+      ["no-deadline", "Still a draft. Ready when you are.", "Finish", "low"],
+      ["interview", "You're interviewing. Add the next interview's date and it shows up here.", "Open", "low"],
     ]);
+    expect(figures.attention.find((item) => item.id === "quiet-14")?.quietFor).toBe(14);
   });
 });
 
@@ -207,14 +208,14 @@ describe("interviews in Worth a look (E9-9)", () => {
       monday,
       { timeZone: "Europe/Amsterdam" },
     );
-    expect(figures.attention.map(({ id, reason, soon }) => [id, reason, Boolean(soon)])).toEqual([
-      ["today", "Interview today at 15:00. Worth re-reading your tailored letter first.", true],
-      ["tomorrow", "Interview tomorrow at 09:30. Worth re-reading your tailored letter first.", true],
-      ["offer", "An offer is waiting on your decision.", false],
-      ["next-week", "Interview on Mon 5 Oct, 14:00. Worth re-reading your tailored letter first.", false],
-      ["earlier", "Your interview was earlier today. How did it go? Move it on, or add the next round's date.", false],
-      ["past", "Your interview was on Fri 25 Sep. How did it go? Move it on, or add the next round's date.", false],
-      ["undated", "You're interviewing. Add the next interview's date and it shows up here.", false],
+    expect(figures.attention.map(({ id, reason, soon, priority }) => [id, reason, Boolean(soon), priority])).toEqual([
+      ["today", "Interview today at 15:00. Worth re-reading your tailored letter first.", true, "high"],
+      ["tomorrow", "Interview tomorrow at 09:30. Worth re-reading your tailored letter first.", true, "high"],
+      ["offer", "An offer is waiting on your decision.", false, "high"],
+      ["next-week", "Interview on Mon 5 Oct, 14:00. Worth re-reading your tailored letter first.", false, "medium"],
+      ["earlier", "Your interview was earlier today. How did it go? Move it on, or add the next round's date.", false, "medium"],
+      ["past", "Your interview was on Fri 25 Sep. How did it go? Move it on, or add the next round's date.", false, "medium"],
+      ["undated", "You're interviewing. Add the next interview's date and it shows up here.", false, "low"],
     ]);
   });
 
@@ -249,6 +250,17 @@ describe("replies in Worth a look (E15-3)", () => {
       ["quiet", "Answer", "conversation", "A reply is waiting: Invites you to a call."],
       ["offer", "Answer", "conversation", "2 replies are waiting. Asks about your start date."],
       ["other", "Review", null, "An offer is waiting on your decision."],
+    ]);
+    expect(attention.every((item) => item.priority === "high")).toBe(true);
+  });
+
+  it("puts a draft whose deadline is three days off or less, or gone, at Medium", () => {
+    const draft = (id: string, deadline: string) => app(id, { status: "DRAFT", furthestStage: null, deadline: new Date(deadline) });
+    const { attention } = dashboardFigures([draft("in-four", "2026-10-02T00:00:00Z"), draft("in-three", "2026-10-01T00:00:00Z"), draft("today", "2026-09-28T00:00:00Z")], now);
+    expect(attention.map((item) => [item.id, item.priority])).toEqual([
+      ["today", "medium"],
+      ["in-three", "medium"],
+      ["in-four", "low"],
     ]);
   });
 });

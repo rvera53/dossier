@@ -12,7 +12,7 @@ import localFont from "next/font/local";
 // issues 64 and 67). Documents use 400 to 700; the UI's lighter weights fall
 // back to 400.
 
-/** UI text. */
+/** The UI's text before the console look; still a resume theme font. */
 export const geist = localFont({
   src: [
     { path: "./geist/Geist-Regular.woff2", weight: "400" },
@@ -22,9 +22,10 @@ export const geist = localFont({
   ],
   variable: "--typeface-geist",
   fallback: ["Helvetica", "Arial", "sans-serif"],
+  preload: false,
 });
 
-/** Page and section titles; also a resume theme font. */
+/** A resume theme font, and the serif utility. */
 export const newsreader = localFont({
   src: [
     { path: "./newsreader/Newsreader-Regular.woff2", weight: "400" },
@@ -39,6 +40,7 @@ export const newsreader = localFont({
   variable: "--typeface-newsreader",
   fallback: ["Georgia", "serif"],
   adjustFontFallback: "Times New Roman",
+  preload: false,
 });
 
 // The remaining fonts are only used on some screens (code-like values, resume
@@ -158,7 +160,6 @@ export const inter = localFont({
   ],
   variable: "--typeface-inter",
   fallback: ["Helvetica", "Arial", "sans-serif"],
-  preload: false,
 });
 
 export const manrope = localFont({
@@ -170,7 +171,6 @@ export const manrope = localFont({
   ],
   variable: "--typeface-manrope",
   fallback: ["Helvetica", "Arial", "sans-serif"],
-  preload: false,
 });
 
 export const workSans = localFont({

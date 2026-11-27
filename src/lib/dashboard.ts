@@ -55,7 +55,23 @@ export type AttentionItem = {
   tab?: "conversation";
   /** An interview today or tomorrow (E9-9). */
   soon?: boolean;
+  /** How soon it wants doing, for the dashboard's priority column (local change). */
+  priority: AttentionPriority;
+  /** Whole days since its last news: status change, else sending, else edit. */
+  quietFor: number;
 };
+
+/**
+ * Local change: High is something waiting on you now (a reply, an offer, an
+ * interview today or tomorrow); Medium wants doing soon (a follow-up, a draft
+ * whose deadline is close or gone, an interview to prepare or report on);
+ * Low can wait (a draft without a deadline, an interview without a date).
+ */
+export const ATTENTION_PRIORITIES = ["high", "medium", "low"] as const;
+export type AttentionPriority = (typeof ATTENTION_PRIORITIES)[number];
+
+/** Drafts whose deadline is this close, or past, count as Medium. */
+const DEADLINE_SOON_DAYS = 3;
 
 /** One week of the activity chart (E9-8): applications started and sent in it. */
 export type WeekActivity = {
@@ -101,6 +117,15 @@ export type DashboardFigures = {
   /** The period's applications by the week they were started and sent, oldest first. */
   weeks: WeekActivity[];
 };
+
+/** A posting scored in the last week, for "Best matches this week" (local change). */
+export type TopMatch = { id: string; title: string; company: string; place: string; score: number; url: string };
+
+/** The week's scores: how many postings were scored, and the best ones still known as postings. */
+export type WeeklyMatches = { scored: number; top: TopMatch[] };
+
+/** How many of the week's best scores the dashboard shows. */
+export const TOP_MATCHES = 4;
 
 /** A Sent or Screening application quiet for this many days deserves a follow-up, unless the settings say otherwise (E9-9). */
 export const DEFAULT_QUIET_DAYS = 7;
@@ -214,13 +239,15 @@ function worthALook(
   now: Date,
   { quietDays, timeZone, replies }: { quietDays: number; timeZone?: string; replies?: DashboardOptions["replies"] },
 ): AttentionItem[] {
-  const item = (application: DashboardApplication, reason: string, action: AttentionItem["action"]): AttentionItem => ({
+  const item = (application: DashboardApplication, reason: string, action: AttentionItem["action"], priority: AttentionPriority): AttentionItem => ({
     id: application.id,
     company: application.company,
     role: application.role,
     status: application.status,
     reason,
     action,
+    priority,
+    quietFor: silence(application),
   });
   const latestFirst = (a: DashboardApplication, b: DashboardApplication) => b.updatedAt.getTime() - a.updatedAt.getTime();
   const inStatus = (status: ApplicationStatus) => applications.filter((application) => application.status === status);
@@ -230,18 +257,20 @@ function worthALook(
 
   const offers = inStatus(ApplicationStatus.OFFER)
     .sort(latestFirst)
-    .map((application) => item(application, "An offer is waiting on your decision.", "Review"));
+    .map((application) => item(application, "An offer is waiting on your decision.", "Review", "high"));
 
   const drafts = inStatus(ApplicationStatus.DRAFT)
     .sort((a, b) => (a.deadline?.getTime() ?? Infinity) - (b.deadline?.getTime() ?? Infinity) || latestFirst(a, b))
     .map((application) => {
       const { deadline } = application;
-      if (!deadline) return item(application, "Still a draft. Ready when you are.", "Finish");
+      if (!deadline) return item(application, "Still a draft. Ready when you are.", "Finish", "low");
       const date = formatShortCalendarDate(deadline, now);
+      const close = deadline.getTime() - today <= DEADLINE_SOON_DAYS * DAY_MS;
       return item(
         application,
         deadline.getTime() < today ? `Still a draft, and the deadline was ${date}.` : `Still a draft, and applications close ${date}.`,
         "Finish",
+        close ? "medium" : "low",
       );
     });
 
@@ -253,7 +282,7 @@ function worthALook(
     )
     .sort((a, b) => silence(b) - silence(a))
     .map((application) =>
-      item(application, `No news for ${silence(application)} days. A short, friendly follow-up could help.`, "Open"),
+      item(application, `No news for ${silence(application)} days. A short, friendly follow-up could help.`, "Open", "medium"),
     );
 
   // Interviews by their date (E9-9, decided 29 September 2026).
@@ -267,7 +296,8 @@ function worthALook(
       const days = daysBetween(now, date, timeZone);
       const time = formatTime(date, timeZone);
       const when = days === 0 ? `today at ${time}` : days === 1 ? `tomorrow at ${time}` : `on ${formatDateTime(date, timeZone, now)}`;
-      return { ...item(application, `Interview ${when}. Worth re-reading your tailored letter first.`, "Open"), soon: days <= 1 };
+      const soon = days <= 1;
+      return { ...item(application, `Interview ${when}. Worth re-reading your tailored letter first.`, "Open", soon ? "high" : "medium"), soon };
     });
   const past = interviewing
     .filter((application) => application.nextInterviewAt && at(application) < now.getTime())
@@ -275,22 +305,25 @@ function worthALook(
     .map((application) => {
       const date = application.nextInterviewAt!;
       const when = daysBetween(date, now, timeZone) === 0 ? "earlier today" : `on ${formatDay(date, timeZone, now)}`;
-      return item(application, `Your interview was ${when}. How did it go? Move it on, or add the next round's date.`, "Open");
+      return item(application, `Your interview was ${when}. How did it go? Move it on, or add the next round's date.`, "Open", "medium");
     });
   const undated = interviewing
     .filter((application) => !application.nextInterviewAt)
     .sort(latestFirst)
-    .map((application) => item(application, "You're interviewing. Add the next interview's date and it shows up here.", "Open"));
+    .map((application) => item(application, "You're interviewing. Add the next interview's date and it shows up here.", "Open", "low"));
 
   // Replies waiting for an answer come first, in place of the application's other item (E15-3).
   const answering = applications.flatMap((application) => {
     const waiting = replies?.get(application.id);
     if (!waiting) return [];
     const reason = waiting.count === 1 ? `A reply is waiting: ${waiting.summary}` : `${waiting.count} replies are waiting. ${waiting.summary}`;
-    return [{ ...item(application, reason, "Answer"), tab: "conversation" as const }];
+    return [{ ...item(application, reason, "Answer", "high"), tab: "conversation" as const }];
   });
   const answered = new Set(answering.map((entry) => entry.id));
   const soon = upcoming.filter((entry) => entry.soon);
   const later = upcoming.filter((entry) => !entry.soon);
-  return [...answering, ...[...soon, ...offers, ...drafts, ...quiet, ...later, ...past, ...undated].filter((entry) => !answered.has(entry.id))];
+  const ordered = [...answering, ...[...soon, ...offers, ...drafts, ...quiet, ...later, ...past, ...undated].filter((entry) => !answered.has(entry.id))];
+  // By priority first; within one, the order above (a stable sort keeps it).
+  const rankOf = (entry: AttentionItem) => ATTENTION_PRIORITIES.indexOf(entry.priority);
+  return ordered.sort((a, b) => rankOf(a) - rankOf(b));
 }

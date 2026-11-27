@@ -27,7 +27,7 @@ export function NavLinks({ counts }: { counts?: Record<string, number> } = {}) {
               // Holds the label's place, so the groups stay apart with the labels hidden.
               <div aria-hidden="true" className="mx-2 my-[15px] h-px bg-line-card" />
             ) : (
-              <div className="mt-1.5 mb-1 px-3 py-1 text-xs font-medium text-muted">{label}</div>
+              <div className="mt-2 mb-1 px-3 py-1 text-[11px] font-medium tracking-[0.08em] text-muted uppercase">{label}</div>
             ))}
           {items.map((item) => {
             const { href, label, icon: Icon } = item;

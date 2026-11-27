@@ -16,6 +16,8 @@
   /* Surfaces: a beige shell, like the sidebar, around the screen's panel. */
   --color-paper: light-dark(#eeebe4, #1a1917); /* shell around the panel, side columns, disabled fields */
   --color-sidebar: light-dark(#eeebe4, #1a1917);
+  /* The sidebar is a dark rail in both schemes, like a console (local change); its contents use the dark tokens. */
+  --color-rail: light-dark(#222222, #141311);
   --color-surface: light-dark(#f4f2ed, #22201d); /* the panel each screen sits in */
   --color-card: light-dark(#fbfaf7, #2a2825);
   --color-canvas: light-dark(#e8e5de, #141311); /* behind document previews */
@@ -121,14 +123,14 @@
   --text-field--line-height: 1.4;
   --text-lead: 15px; /* page introductions */
   --text-lead--line-height: 1.55;
-  --text-section: 24px; /* section titles (serif) */
-  --text-section--line-height: 1.2;
-  --text-section--letter-spacing: -0.01em;
-  --text-section--font-weight: 500;
-  --text-title: 40px; /* page titles (serif) */
-  --text-title--line-height: 1.1;
-  --text-title--letter-spacing: -0.015em;
-  --text-title--font-weight: 400;
+  --text-section: 22px; /* section titles (display) */
+  --text-section--line-height: 1.25;
+  --text-section--letter-spacing: -0.015em;
+  --text-section--font-weight: 600;
+  --text-title: 34px; /* page titles (display) */
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.025em;
+  --text-title--font-weight: 600;
 
   /* Motion. Use with motion-safe: so reduced-motion users don't get it. */
   --animate-toast-in: toast-in 160ms ease-out;
@@ -170,6 +172,15 @@
   }
 }
 
+/* Registered as a colour, so light-dark() resolves on :root with the page's
+   scheme and the sidebar inherits the result, though it sets its own scheme
+   to dark for what it holds (local change). */
+@property --color-rail {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #222222;
+}
+
 /* Thin scrollbars in the app's colours, for areas that scroll on their own
    inside the page, such as the board's lanes. Browsers without
    scrollbar-color (Safari) keep their own, which are thin already. */
@@ -184,7 +195,9 @@
 
 /* Fonts come from next/font (src/fonts), which sets the --typeface-* variables at runtime. */
 @theme inline {
-  --font-sans: var(--typeface-geist);
+  /* UI text and titles, modern sans faces (local change); Newsreader stays for resume themes and font-serif. */
+  --font-sans: var(--typeface-inter);
+  --font-display: var(--typeface-manrope);
   --font-serif: var(--typeface-newsreader);
   --font-mono: var(--typeface-plex-mono);
   --font-plex-sans: var(--typeface-plex-sans);

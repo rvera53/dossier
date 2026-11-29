@@ -102,7 +102,7 @@ export function NeedsYou({ items, quietDays }: { items: NeedsYouItem[]; quietDay
                       </span>
                     </td>
                     <td className="max-w-[360px] px-3 py-3 text-muted">{item.reason}</td>
-                    <td className={cn("px-3 py-3 whitespace-nowrap", item.soon ? "text-warning" : "text-muted")}>{item.due ?? "No date"}</td>
+                    <td className={cn("px-3 py-3 whitespace-nowrap", item.soon ? "text-warning" : "text-muted")}>{item.due ?? (item.soon ? "Now" : "No date")}</td>
                     <td className="px-6 py-3 text-right">
                       <Link href={needsYouHref(item)} className={buttonClassName("secondary", "sm", "whitespace-nowrap")}>
                         {item.action} <span className="sr-only">for {[item.company, item.role].filter(Boolean).join(", ")}</span>

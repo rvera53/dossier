@@ -280,7 +280,15 @@ function BestMatches({ matches }: { matches: WeeklyMatches }) {
         <CardTitle id="matches-heading">Best matches this week</CardTitle>
         <span className="text-meta text-muted">{matches.scored === 0 ? "Nothing scored yet" : plural(matches.scored, "posting scored", "postings scored")}</span>
       </div>
-      {matches.top.length === 0 ? (
+      {matches.top.length === 0 && matches.scored > 0 ? (
+        <p className="border-t border-line pt-4 text-sm text-muted">
+          This week&apos;s scores came before Dossier counted requirements. Score them again in{" "}
+          <Link href="/jobs" className="underline underline-offset-2 hover:text-ink">
+            Positions
+          </Link>{" "}
+          to see the best ones here.
+        </p>
+      ) : matches.top.length === 0 ? (
         <p className="border-t border-line pt-4 text-sm text-muted">
           Score postings in{" "}
           <Link href="/jobs" className="underline underline-offset-2 hover:text-ink">

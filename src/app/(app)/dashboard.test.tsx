@@ -207,6 +207,20 @@ describe("the dashboard (E9-7)", () => {
     expect(within(region).getByRole("link", { name: "Sr MDM Engineer" })).toHaveAttribute("href", "/jobs");
   });
 
+  it("says the week's scores need scoring again when none count requirements (local change)", () => {
+    render(<Dashboard {...props} matches={{ scored: 35, top: [] }} />);
+    const region = screen.getByRole("region", { name: "Best matches this week" });
+    expect(within(region).getByText("35 postings scored")).toBeInTheDocument();
+    expect(within(region).getByText(/came before Dossier counted requirements/)).toBeInTheDocument();
+  });
+
+  it("says Now for what's due without a date, such as an interview to report on", () => {
+    const update = { ...figures.needsYou[0], id: "kestrel", action: "Update" as const, due: null, soon: true, reason: "Your interview was on Thu 29 Oct. How did it go?" };
+    render(<Dashboard {...props} figures={{ ...figures, needsYou: [update] }} />);
+    const [, row] = within(screen.getByRole("region", { name: "Needs you" })).getAllByRole("row");
+    expect(within(row).getAllByRole("cell")[4]).toHaveTextContent("Now");
+  });
+
   it("points to Positions before anything was scored this week", () => {
     render(<Dashboard {...props} matches={{ scored: 0, top: [] }} />);
     const region = screen.getByRole("region", { name: "Best matches this week" });

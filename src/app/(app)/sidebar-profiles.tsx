@@ -46,8 +46,9 @@ export function SidebarProfiles({ profiles, openId, expanded: initiallyExpanded 
 
   return (
     <>
-      <div className="flex items-center pt-3.5 pr-1 pb-1 pl-2.5 text-xs font-medium text-muted">
-        <span className="flex-1">Your profiles</span>
+      <div className="flex items-center pt-3.5 pr-1 pb-1 pl-2.5 text-[11px] font-medium tracking-[0.08em] text-muted uppercase">
+        {/* The console's name for the group (local change); the list keeps saying what it holds. */}
+        <span className="flex-1">Configure</span>
         <button
           type="button"
           onClick={() => setAdding(true)}

@@ -6,11 +6,12 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { ChatRole, DocumentKind, Tone, VersionCause } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
-import { isAiConfigured } from "@/lib/ai/config";
+import { isAiConfigured, isAiUsable } from "@/lib/ai/config";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { addableSkill, editsSchema, extractedSchema, matchSchema, trimmedSchema, unitsSchema, withSkillAdded } from "@/lib/application-data";
 import { loadDocuments, readJson } from "@/lib/application-documents";
 import { WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
+import { handOffEmail, handOffMessage, handsOffToClaude } from "@/lib/connector/handoff";
 import { documentLabels } from "@/lib/document-labels";
 import { frozenCopySchema, frozenProfile, readFrozenCopy, withSectionFromProfile } from "@/lib/frozen-copy";
 import { updateDocuments } from "@/lib/document-units";
@@ -451,10 +452,12 @@ export const addMatchSkill = action(
     index: z.number().int().min(0),
     /** The role it was used in (E30-5): linked to the skill, and given the line below. */
     experienceId: z.string().min(1).nullish(),
-    /** What was done with it, a line for that role's points; optional. */
+    /** What was done with it, a line for that role's points; optional, except for experience without a skill. */
     did: z.string().trim().max(500).optional(),
   }),
-  async ({ id, index, experienceId, did }) => {
+  async ({ id, index, experienceId, did: typed }) => {
+    // One line in the role: a line break would make it two of its points.
+    const did = typed?.replace(/\s+/g, " ").trim();
     const application = await prisma.application.findUnique({ where: { id }, select: { match: true, extracted: true } });
     if (!application) throw new ActionError(GONE);
     const match = matchSchema.safeParse(application.match);
@@ -462,14 +465,24 @@ export const addMatchSkill = action(
     const item = match.success ? match.data.items[index] : undefined;
     // The skill the button showed: the engine's, or the extracted requirement's in a match from before (#439).
     const name = item ? addableSkill(item, extracted.success ? extracted.data.requirements[index] : undefined)?.trim() : undefined;
-    if (!match.success || !item || item.result !== "gap" || !name) {
+    if (!match.success || !item || item.result !== "gap") {
       throw new ActionError("That requirement can't be added to your profile. Reload the page to see what's there now.");
     }
+    // Local change: experience rather than a skill is a line in a role, so it needs both.
+    if (!name && (!experienceId || !did)) throw new ActionError("Choose the role and say what you did there.");
 
     // Into the profile it was made from (E24-6).
     const profileId = await applicationProfileId(id);
     const role = experienceId ? await prisma.experience.findFirst({ where: { id: experienceId, profileId }, select: { id: true, company: true, role: true, bullets: true } }) : null;
     if (experienceId && !role) throw new ActionError("That role is no longer in your profile. Reload the page to see what's there now.");
+    if (!name) {
+      await prisma.experience.update({ where: { id: role!.id }, data: { bullets: role!.bullets.trim() ? `${role!.bullets.trimEnd()}\n${did}` : did! } });
+      const at = role!.company.trim() || role!.role.trim();
+      const items = match.data.items.map((entry, position) => (position !== index ? entry : { ...entry, result: "covered" as const, experienceIds: [role!.id], note: at ? `At ${at}` : "In a role" }));
+      await prisma.application.update({ where: { id }, data: { match: { items } } });
+      refresh(id);
+      return { name: "", where: at, experienceId: role!.id };
+    }
     const { skill } = await findOrCreateSkill(profileId, name);
     if (role) {
       await prisma.experienceSkill.upsert({ where: { experienceId_skillId: { experienceId: role.id, skillId: skill.id } }, create: { experienceId: role.id, skillId: skill.id }, update: {} });
@@ -578,14 +591,20 @@ export const saveOffer = action(
  * follow-up (E30-8): drafted in the background on this click, over any
  * draft before it. Returns the job's id.
  */
-export const startWritingMessage = action(z.object({ id: z.string().min(1), kind: z.enum(MESSAGE_KINDS) }), async ({ id, kind }) => {
-  if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
-  const key = messageJobKey(id);
-  const [running] = await findUnfinishedJobs(key);
-  if (running) throw new ActionError("A message is being drafted already. Try again once it's done.");
-  return startJob(writeMessageJob, { applicationId: id, kind }, { key, applicationId: id });
-});
+export const startWritingMessage = action(
+  z.object({ id: z.string().min(1), kind: z.enum(MESSAGE_KINDS) }),
+  async ({ id, kind }): Promise<{ jobId: string } | { handoff: string }> => {
+    const application = await prisma.application.findUnique({ where: { id }, select: { id: true, title: true, company: true } });
+    if (!application) throw new ActionError(GONE);
+    // Local change: with the Claude connector on and no AI model of Dossier's own, a Claude chat writes it (save_message), as the email.
+    if (await handsOffToClaude(await isAiUsable())) return { handoff: await handOffMessage(application, kind) };
+    if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+    const key = messageJobKey(id);
+    const [running] = await findUnfinishedJobs(key);
+    if (running) throw new ActionError("A message is being drafted already. Try again once it's done.");
+    return { jobId: await startJob(writeMessageJob, { applicationId: id, kind }, { key, applicationId: id }) };
+  },
+);
 
 /** A drafted message, as edited by hand. */
 export const saveMessageDraft = action(
@@ -898,11 +917,14 @@ export const startCheckingRequirements = action(z.object({ id: z.string().min(1)
  * background and returns the job's id. Asking again while it's being
  * written follows the same job.
  */
-export const startWritingEmail = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
-  if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
+export const startWritingEmail = action(z.object({ id: z.string().min(1) }), async ({ id }): Promise<{ jobId: string } | { handoff: string }> => {
+  const application = await prisma.application.findUnique({ where: { id }, select: { id: true, title: true, company: true } });
+  if (!application) throw new ActionError(GONE);
+  // Local change: with the Claude connector on and no AI model of Dossier's own, a Claude chat writes it (save_email), as Score does.
+  if (await handsOffToClaude(await isAiUsable())) return { handoff: await handOffEmail(application) };
   if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
   const [running] = await findUnfinishedJobs(emailJobKey(id));
-  return running?.id ?? startJob(writeEmailJob, { applicationId: id }, { key: emailJobKey(id), applicationId: id });
+  return { jobId: running?.id ?? (await startJob(writeEmailJob, { applicationId: id }, { key: emailJobKey(id), applicationId: id })) };
 });
 
 /**

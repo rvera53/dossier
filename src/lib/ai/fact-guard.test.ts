@@ -44,6 +44,17 @@ describe("the fact guard (E6-6)", () => {
     expect(check("Built dashboards in Tableau and ran A/B tests in Optimizely")).toEqual(["Tableau", "Optimizely"]);
   });
 
+  it("backs a hyphenated word by its names, and a camel-case name written apart (local change)", () => {
+    const mine = factSources(["English: Advanced (C1)", "Used Service Now for ticketing tracking.", "Senior Mac / Jamf Administrator at ATOS"]);
+    const mineCheck = (text: string) => unverifiedFacts(text, mine);
+    expect(mineCheck("I was the main English-speaking contact for U.S. leads.")).toEqual([]);
+    expect(mineCheck("I worked tickets in ServiceNow at ATOS.")).toEqual([]);
+    expect(mineCheck("I ran the Jamf-based rollout.")).toEqual([]);
+    // A name that isn't there is still flagged, hyphen or not.
+    expect(mineCheck("I was a Google-certified admin and used ZenDesk daily.")).toEqual(["Google-certified", "ZenDesk", "certified"]);
+    expect(mineCheck("I used Service-Now and Salesforce-Jamf flows.")).toEqual(["Salesforce-Jamf"]);
+  });
+
   it("ignores capitals that start a sentence or a bullet, and months, and 'I'", () => {
     expect(check("Excited to apply. Happily, I'm based in Rotterdam.\n- Shipped the carrier portal in March")).toEqual([]);
   });

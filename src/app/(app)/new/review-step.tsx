@@ -15,6 +15,7 @@ import { Tone } from "@/generated/prisma/enums";
 import { coverageBand, matchScore, type Match, type MatchResult, type Requirement } from "@/lib/application-data";
 import { applicationFlag } from "@/lib/application-flag";
 import { cn } from "@/lib/cn";
+import { PROMPT_NOTE_MAX } from "@/lib/connector/claude-chat";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import type { PostingFit } from "@/lib/fit";
 import { postingHighlights } from "@/lib/posting-highlights";
@@ -62,6 +63,7 @@ const card = "rounded-[14px] border border-line-card bg-card";
  * steps show in the middle.
  */
 export function ReviewStep({
+  claude,
   details,
   onDetails,
   posting,
@@ -90,6 +92,12 @@ export function ReviewStep({
   onSave,
   onBack,
 }: {
+  /**
+   * Local change: Claude scored it in a chat and writes it there too, so the
+   * read-out isn't edited here and the main button hands it to Claude.
+   * `waiting` once the prompt to write it is out.
+   */
+  claude?: { waiting: boolean };
   details: Details;
   onDetails: (details: Details) => void;
   posting: string;
@@ -138,7 +146,7 @@ export function ReviewStep({
   const startButton = (className?: string) => (
     <Button className={className} aria-disabled={!ready || starting || undefined} onClick={() => ready && !starting && onStart()}>
       <Sparkles size={15} aria-hidden="true" />
-      {starting ? "Starting…" : WRITE_BUTTON[write]}
+      {starting ? "Starting…" : claude ? "Write it with Claude" : WRITE_BUTTON[write]}
     </Button>
   );
 
@@ -160,7 +168,8 @@ export function ReviewStep({
             },
           }}
           edit={
-            ready && (
+            ready &&
+            !claude && (
               <button type="button" aria-label="Edit what I read" title="Edit what I read" onClick={edit} className="grid size-7 flex-none place-items-center rounded-control text-muted hover:bg-hover hover:text-ink">
                 <Pencil size={14} aria-hidden="true" />
               </button>
@@ -182,7 +191,8 @@ export function ReviewStep({
           }
           actions={
             <>
-              {startButton()}
+              {/* Waiting for Claude's score, there's nothing to write yet. */}
+              {(ready || !claude) && startButton()}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label="More actions"
@@ -242,11 +252,13 @@ export function ReviewStep({
                     <div className="flex items-baseline justify-between gap-3">
                       {/* Takes focus when the review starts (E11-3). */}
                       <h2 id="read-out" ref={readOut} tabIndex={-1} className="text-[15px] font-medium">
-                        What I read from the posting
+                        {claude ? "What Claude read from the posting" : "What I read from the posting"}
                       </h2>
-                      <button type="button" className="text-[13px] text-muted underline underline-offset-[3px] hover:text-ink" onClick={() => (editing ? setEditing(false) : edit())}>
-                        {editing ? "Done" : "Edit"}
-                      </button>
+                      {!claude && (
+                        <button type="button" className="text-[13px] text-muted underline underline-offset-[3px] hover:text-ink" onClick={() => (editing ? setEditing(false) : edit())}>
+                          {editing ? "Done" : "Edit"}
+                        </button>
+                      )}
                     </div>
                     {editing ? (
                       <ReadOutFields details={details} onChange={onDetails} />
@@ -273,11 +285,17 @@ export function ReviewStep({
 
                   {showPosting && <PostingCard posting={posting} postingUrl={postingUrl} match={match} onHide={() => setShowPosting(false)} />}
 
-                  <HowToWrite write={write} onWrite={onWrite} tone={tone} onTone={onTone} language={language} onLanguage={onLanguage} fallback={languages.fallback} note={note} onNote={onNote} />
+                  <HowToWrite claude={Boolean(claude)} write={write} onWrite={onWrite} tone={tone} onTone={onTone} language={language} onLanguage={onLanguage} fallback={languages.fallback} note={note} onNote={onNote} />
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
                     {startButton("min-h-10 px-4 text-field")}
-                    <span className="text-[13px] text-muted">About a minute. You can leave: it keeps going.</span>
+                    <span role={claude?.waiting ? "status" : undefined} className="text-[13px] text-muted">
+                      {!claude
+                        ? "About a minute. You can leave: it keeps going."
+                        : claude.waiting
+                          ? "Waiting for Claude to save it. It opens here once it's saved."
+                          : "Claude writes it in your chat and saves it here as a Draft."}
+                    </span>
                     <span className="ml-auto text-[13px] text-muted">
                       Not applying?{" "}
                       <button type="button" aria-disabled={saving || undefined} className="text-ink underline underline-offset-[3px]" onClick={() => !saving && onSave()}>
@@ -411,6 +429,7 @@ function PostingCard({ posting, postingUrl, match, onHide }: { posting: string; 
 
 /** "How to write it" (E31-3, design 6a2): what to write, the letter's tone, its language, and a note kept as a fact. */
 function HowToWrite({
+  claude,
   write,
   onWrite,
   tone,
@@ -421,6 +440,8 @@ function HowToWrite({
   note,
   onNote,
 }: {
+  /** Claude writes both, so there's no choosing one; the note goes in its prompt. */
+  claude: boolean;
   write: DocumentsToWrite;
   onWrite: (write: DocumentsToWrite) => void;
   tone: Tone;
@@ -442,16 +463,18 @@ function HowToWrite({
       <h2 id={heading} className="text-[15px] font-medium">
         How to write it
       </h2>
-      <div className={row}>
-        <span id={writeId} className="text-[13.5px] text-muted">
-          Write
-        </span>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <SegmentedControl aria-labelledby={writeId} options={WRITE_OPTIONS} value={write} onValueChange={onWrite} />
-          {write !== "both" && <span className="text-meta text-muted">The other can be written later, from the application.</span>}
+      {!claude && (
+        <div className={row}>
+          <span id={writeId} className="text-[13.5px] text-muted">
+            Write
+          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <SegmentedControl aria-labelledby={writeId} options={WRITE_OPTIONS} value={write} onValueChange={onWrite} />
+            {write !== "both" && <span className="text-meta text-muted">The other can be written later, from the application.</span>}
+          </div>
         </div>
-      </div>
-      {write !== "resume" && (
+      )}
+      {(claude || write !== "resume") && (
         <div className={row}>
           <span id={toneId} className="text-[13.5px] text-muted">
             Letter&apos;s tone
@@ -488,7 +511,8 @@ function HowToWrite({
         </span>
         <Textarea
           label={<span className="sr-only">Anything I should know?</span>}
-          hint="Kept with this application as a fact for the AI."
+          hint={claude ? `Goes to Claude with the prompt, up to ${PROMPT_NOTE_MAX} characters, and is kept with this application.` : "Kept with this application as a fact for the AI."}
+          maxLength={claude ? PROMPT_NOTE_MAX : undefined}
           rows={3}
           placeholder="e.g. I'm moving to Amsterdam in January, so the office days are fine."
           value={note}

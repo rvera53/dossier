@@ -6,7 +6,9 @@ import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 
-import { addGapSkill, addSentApplication, savePostingForLater, startReadingPosting, startWritingApplication } from "./actions";
+import { saveSettings } from "@/lib/settings-data";
+
+import { addGapExperience, addGapSkill, addSentApplication, claudeApplication, claudeScore, savePostingForLater, scoreWithClaude, startReadingPosting, startWritingApplication, writeScoredWithClaude } from "./actions";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -202,6 +204,123 @@ describe("savePostingForLater (E31-3)", () => {
   });
 });
 
+describe("scoring and writing it with Claude (local change)", () => {
+  const pasted = { posting: "Mac Admin at Acme. Jamf Pro required.", postingUrl: "jobs.acme.example/7" };
+  const promptOf = (url: string) => new URL(url).searchParams.get("q")!;
+  const breakdown = {
+    factors: [],
+    cap: null,
+    requirements: [
+      { text: "Jamf Pro", mustHave: true, covered: true, evidence: "Mac Admin at Northwind", skill: "Jamf" },
+      { text: "Python scripting", mustHave: false, covered: false, evidence: null, skill: "Python" },
+    ],
+  };
+  const scoreFor = (posting: { source: string; externalId: string }, updatedAt: Date) =>
+    prisma().postingScore.create({
+      data: { source: posting.source, externalId: posting.externalId, profileId: TEST_PROFILE_ID, score: 74, reasons: ["Jamf at Northwind."], redFlags: ["Python is missing."], scoredWith: "claude-chat", breakdown, updatedAt },
+    });
+
+  it("keeps a pasted posting in Saved and hands it to Claude to score, asking for its details; the same text again is the same posting", async () => {
+    const result = await scoreWithClaude(pasted);
+    if (!result.ok) throw new Error(result.error);
+    const { url, postingId, since } = result.data;
+    const row = await prisma().posting.findUniqueOrThrow({ where: { id: postingId } });
+    expect(row).toMatchObject({ source: "PASTED", title: "", url: "https://jobs.acme.example/7", description: pasted.posting, complete: true, savedAt: expect.any(Date) });
+    expect(promptOf(url)).toContain(`posting_id "${postingId}"`);
+    expect(promptOf(url)).toContain("save_job_scores, with the posting's title, company, place and salary as it says them.");
+    expect(Date.parse(since)).toBeLessThanOrEqual(Date.now());
+    expect((await prisma().connectorUsage.findMany()).map(({ tool }) => tool)).toEqual(["handoff-score"]);
+
+    // Claude filled in its details; pasting it again keeps them, and it's in Saved again after a Dismiss.
+    await prisma().posting.update({ where: { id: postingId }, data: { title: "Mac Admin", company: "Acme", savedAt: null, dismissedAt: new Date() } });
+    const again = await scoreWithClaude({ ...pasted, postingUrl: "not a link" });
+    if (!again.ok) throw new Error(again.error);
+    expect(again.data.postingId).toBe(postingId);
+    expect(promptOf(again.data.url)).toContain("(Mac Admin at Acme)");
+    expect(await prisma().posting.findUniqueOrThrow({ where: { id: postingId } })).toMatchObject({ title: "Mac Admin", company: "Acme", savedAt: expect.any(Date), dismissedAt: null });
+    expect(await prisma().posting.count()).toBe(1);
+  });
+
+  it("scores the Positions posting it was started from, for the profile chosen, once its levels are chosen", async () => {
+    const posting = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "job-1", title: "Mac Admin", company: "Acme", description: "Jamf.", complete: true, dismissedAt: new Date() } });
+    await prisma().profile.create({ data: { id: "backend", name: "Backend", levelFrom: "mid", levelTo: "senior" } });
+    const result = await scoreWithClaude({ ...pasted, postingId: posting.id, profileId: "backend" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.data.postingId).toBe(posting.id);
+    expect(promptOf(result.data.url)).toContain('save_job_scores (profile "Backend").');
+    expect(await prisma().posting.findUniqueOrThrow({ where: { id: posting.id } })).toMatchObject({ savedAt: expect.any(Date), dismissedAt: null });
+
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { levelFrom: null, levelTo: null } });
+    expect(await scoreWithClaude(pasted)).toMatchObject({ ok: false, error: expect.stringContaining("Choose them in Profile → Jobs it's for.") });
+    expect(await prisma().posting.count()).toBe(1);
+  });
+
+  it("gives the review once Claude has saved a score after the handover, with the requirements as How you match", async () => {
+    const result = await scoreWithClaude(pasted);
+    if (!result.ok) throw new Error(result.error);
+    const { postingId, since } = result.data;
+    expect(await claudeScore({ postingId, since })).toEqual({ ok: true, data: null });
+    const row = await prisma().posting.update({ where: { id: postingId }, data: { title: "Mac Admin", company: "Acme", place: "Querétaro", remote: true } });
+    // A score from before the handover doesn't count.
+    await scoreFor(row, new Date(Date.parse(since) - 60_000));
+    expect(await claudeScore({ postingId, since })).toEqual({ ok: true, data: null });
+    await prisma().postingScore.update({ where: { source_externalId_profileId: { source: row.source, externalId: row.externalId, profileId: TEST_PROFILE_ID } }, data: { updatedAt: new Date(Date.parse(since) + 1000) } });
+
+    const review = await claudeScore({ postingId, profileId: TEST_PROFILE_ID, since });
+    if (!review.ok || !review.data) throw new Error("No review");
+    expect(review.data).toMatchObject({
+      extracted: {
+        title: "Mac Admin · Acme",
+        role: "Mac Admin",
+        company: "Acme",
+        location: "Querétaro",
+        mode: "Remote",
+        salary: null,
+        requirements: [
+          { text: "Jamf Pro", kind: "skill", skill: "Jamf" },
+          { text: "Python scripting", kind: "skill", skill: "Python" },
+        ],
+      },
+      extractedWith: "claude-chat",
+      match: {
+        items: [
+          { requirement: "Jamf Pro", result: "covered", note: "Mac Admin at Northwind", mustHave: true },
+          { requirement: "Python scripting", result: "gap", addable: "Python", mustHave: false },
+        ],
+      },
+      fit: { score: 74, reasons: ["Jamf at Northwind."], redFlags: ["Python is missing."] },
+    });
+    expect(await claudeScore({ postingId: "gone", since })).toMatchObject({ ok: false, error: expect.stringContaining("no longer in Positions") });
+  });
+
+  it("hands the scored posting to Claude to write, with how to write it, and finds the application Claude saves", async () => {
+    await saveSettings({ docLanguage: "Spanish" });
+    const result = await scoreWithClaude(pasted);
+    if (!result.ok) throw new Error(result.error);
+    const { postingId } = result.data;
+    const write = await writeScoredWithClaude({ postingId, tone: "FORMAL", language: "", note: "Vivo en Querétaro.", knownGaps: ["Python scripting"] });
+    if (!write.ok) throw new Error(write.error);
+    const prompt = promptOf(write.data.url);
+    expect(prompt).toContain(`posting_id "${postingId}"`);
+    expect(prompt).toContain("in a formal tone, and both in Spanish.");
+    expect(prompt).toContain("don't claim them: Python scripting.");
+    expect(prompt).toContain('"Vivo en Querétaro."');
+    expect(await writeScoredWithClaude({ postingId: "gone", tone: "WARM", language: "", note: "", knownGaps: [] })).toMatchObject({ ok: false });
+
+    const since = write.data.since;
+    expect(await claudeApplication({ postingId, since })).toEqual({ ok: true, data: null });
+    const row = await prisma().posting.findUniqueOrThrow({ where: { id: postingId } });
+    // One saved before the prompt doesn't count; one Claude saves for the posting does.
+    const old = await prisma().application.create({ data: { profileId: TEST_PROFILE_ID, title: "Old", postingText: "Mac Admin at Acme. Jamf Pro required.", createdAt: new Date(Date.parse(since) - 60_000) } });
+    await prisma().posting.update({ where: { id: postingId }, data: { applicationId: old.id } });
+    expect(await claudeApplication({ postingId, since })).toEqual({ ok: true, data: null });
+    // The posting had one already, so the new one is found by its text.
+    const saved = await prisma().application.create({ data: { profileId: TEST_PROFILE_ID, title: "Mac Admin", postingText: row.description } });
+    expect(await claudeApplication({ postingId, since })).toEqual({ ok: true, data: saved.id });
+    expect(await claudeApplication({ postingId: "gone", since })).toEqual({ ok: true, data: null });
+  });
+});
+
 describe("addGapSkill (E30-5 before writing)", () => {
   it("adds the skill to the profile, linked to the role it was used in, with what was done there", async () => {
     const role = await prisma().experience.create({ data: { profileId: TEST_PROFILE_ID, company: "Northwind", role: "Designer", bullets: "Ran research." } });
@@ -211,6 +330,31 @@ describe("addGapSkill (E30-5 before writing)", () => {
       bullets: "Ran research.\nDesigned the payouts flow.",
       skills: [{ skill: { name: "Payments" } }],
     });
+  });
+
+  it("keeps what was done as one line, even when it was typed with line breaks (local change)", async () => {
+    const role = await prisma().experience.create({ data: { profileId: TEST_PROFILE_ID, company: "ATOS", role: "Mac Admin", bullets: "" } });
+    await addGapSkill({ profileId: TEST_PROFILE_ID, name: "REST APIs", experienceId: role.id, did: "Built scripts against the Jamf REST API, group\nmanagement included." });
+    expect((await prisma().experience.findUniqueOrThrow({ where: { id: role.id } })).bullets).toBe("Built scripts against the Jamf REST API, group management included.");
+  });
+});
+
+describe("addGapExperience (local change)", () => {
+  it("adds experience that isn't a skill as one line in the role it was done in", async () => {
+    const role = await prisma().experience.create({ data: { profileId: TEST_PROFILE_ID, company: "ATOS", role: "Mac Admin", bullets: "Ran Jamf Pro." } });
+    const result = await addGapExperience({ profileId: TEST_PROFILE_ID, experienceId: role.id, did: " Coordinated device\n requirements with U.S. clients. " });
+    expect(result).toEqual({ ok: true, data: { where: "ATOS", experienceId: role.id } });
+    expect((await prisma().experience.findUniqueOrThrow({ where: { id: role.id } })).bullets).toBe("Ran Jamf Pro.\nCoordinated device requirements with U.S. clients.");
+    expect(await prisma().skill.count()).toBe(0);
+  });
+
+  it("needs a role of the profile and what was done there", async () => {
+    const other = await prisma().profile.create({ data: { name: "Other" } });
+    const elsewhere = await prisma().experience.create({ data: { profileId: other.id, company: "Elsewhere" } });
+    expect(await addGapExperience({ profileId: TEST_PROFILE_ID, experienceId: elsewhere.id, did: "Something" })).toMatchObject({ ok: false });
+    expect(await addGapExperience({ profileId: TEST_PROFILE_ID, experienceId: "", did: "Something" })).toMatchObject({ ok: false, error: "Choose the role first." });
+    const role = await prisma().experience.create({ data: { profileId: TEST_PROFILE_ID, company: "ATOS" } });
+    expect(await addGapExperience({ profileId: TEST_PROFILE_ID, experienceId: role.id, did: "  " })).toMatchObject({ ok: false, error: "Say what you did there first." });
   });
 });
 

@@ -6,7 +6,16 @@ import { createTestClient, resetDatabase } from "@/test/db";
 
 import { seedBuiltIns } from "../../../prisma/seed/built-ins";
 
-import { reviseWrittenApplication, saveWrittenApplication, WRITTEN_IN_CLAUDE, type WrittenApplication } from "./write";
+import {
+  reviseWrittenApplication,
+  saveWrittenApplication,
+  saveWrittenEmail,
+  saveWrittenMessage,
+  WRITTEN_IN_CLAUDE,
+  writtenEmailSchema,
+  writtenMessageSchema,
+  type WrittenApplication,
+} from "./write";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -165,5 +174,79 @@ describe("a Draft revised in Claude chat (public issue 116)", () => {
 
     expect(revised).toMatchObject({ error: expect.stringMatching(/Only a Draft/) });
     expect(await units(applicationId, "RESUME")).toEqual(resumeBefore);
+  });
+});
+
+describe("the email written in Claude chat (save_email)", () => {
+  const emailOf = async (applicationId: string) =>
+    prisma().document.findUniqueOrThrow({ where: { applicationId_kind: { applicationId, kind: "EMAIL" } }, include: { versions: true } });
+  const email = (overrides: Partial<{ to: string; subject: string; body: string }> = {}) =>
+    writtenEmailSchema.parse({ to: "jobs@acme.example", subject: "Senior Product Designer", body: "Hello,\n\nMy resume and cover letter are attached.\n\nJane", ...overrides });
+
+  it("is saved on the Email tab, with a version of its own", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    expect(await saveWrittenEmail(applicationId, email())).toEqual({ unverified: [], rewrote: false });
+    const saved = await emailOf(applicationId);
+    expect(saved.units).toMatchObject([
+      { id: "to", text: "jobs@acme.example" },
+      { id: "subject", text: "Senior Product Designer" },
+      { id: "body", text: expect.stringContaining("attached") },
+    ]);
+    expect(saved.writtenWith).toBe(WRITTEN_IN_CLAUDE);
+    expect(saved.versions).toMatchObject([{ cause: "WRITTEN" }]);
+  });
+
+  it("replaces an earlier one, keeping a recipient the user typed in when none is given", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    await saveWrittenEmail(applicationId, email({ to: "" }));
+    const first = await emailOf(applicationId);
+    const typed = (first.units as { id: string; text: string }[]).map((unit) => (unit.id === "to" ? { ...unit, text: "hr@acme.example" } : unit));
+    await prisma().document.update({ where: { id: first.id }, data: { units: typed } });
+
+    expect(await saveWrittenEmail(applicationId, email({ to: "", subject: "Second try" }))).toEqual({ unverified: [], rewrote: true });
+    const second = await emailOf(applicationId);
+    expect(second.units).toMatchObject([{ id: "to", text: "hr@acme.example" }, { id: "subject", text: "Second try" }, { id: "body" }]);
+    expect(second.versions).toHaveLength(2);
+  });
+
+  it("marks names and numbers the profile and posting don't back when Never invent experience is on, but not the recipient", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    await saveSettings({ strict: true });
+    const saved = await saveWrittenEmail(applicationId, email({ to: "zed@nowhere.example", body: "I led 40 engineers at Google." }));
+    expect("unverified" in saved && saved.unverified.map((entry) => entry.part)).toEqual(["Message"]);
+  });
+
+  it("refuses an application that was sent, or one that's gone", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    await prisma().application.update({ where: { id: applicationId }, data: { status: "SENT" } });
+    expect(await saveWrittenEmail(applicationId, email())).toMatchObject({ error: expect.stringMatching(/Only a Draft/) });
+    expect(await saveWrittenEmail("gone", email())).toEqual({ error: "That application no longer exists." });
+    expect(await prisma().document.count({ where: { kind: "EMAIL" } })).toBe(0);
+  });
+});
+
+describe("a message written in Claude chat (save_message, local change)", () => {
+  const message = (overrides: Partial<{ kind: string; to: string; subject: string; body: string }> = {}) =>
+    writtenMessageSchema.parse({ kind: "accept", subject: "Re: Your offer", body: "Hi,\n\nI'm glad to accept.\n\nJane", ...overrides });
+  const draftOf = async (applicationId: string) => (await prisma().application.findUniqueOrThrow({ where: { id: applicationId } })).messageDraft;
+
+  it("keeps an answer to the offer on the application, to the application email's recipient", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    await saveWrittenEmail(applicationId, writtenEmailSchema.parse({ to: "jobs@acme.example", subject: "Applying", body: "Attached.\n\nJane" }));
+    await prisma().application.update({ where: { id: applicationId }, data: { status: "OFFER" } });
+    expect(await saveWrittenMessage(applicationId, message())).toEqual({ replaced: false });
+    expect(await draftOf(applicationId)).toMatchObject({ kind: "accept", to: "jobs@acme.example", subject: "Re: Your offer", writtenWith: WRITTEN_IN_CLAUDE });
+
+    expect(await saveWrittenMessage(applicationId, message({ kind: "decline", to: "hr@acme.example", subject: "Thank you" }))).toEqual({ replaced: true });
+    expect(await draftOf(applicationId)).toMatchObject({ kind: "decline", to: "hr@acme.example", subject: "Thank you" });
+  });
+
+  it("refuses an answer to the offer before there's one, a follow-up on a Draft, and an application that's gone", async () => {
+    const { applicationId } = await saveWrittenApplication(written());
+    expect(await saveWrittenMessage(applicationId, message({ kind: "follow-up" }))).toMatchObject({ error: expect.stringMatching(/Draft hasn't been sent/) });
+    await prisma().application.update({ where: { id: applicationId }, data: { status: "SENT" } });
+    expect(await saveWrittenMessage(applicationId, message())).toMatchObject({ error: expect.stringMatching(/at Offer/) });
+    expect(await saveWrittenMessage(applicationId, message({ kind: "follow-up" }))).toEqual({ replaced: false });
+    expect(await saveWrittenMessage("gone", message())).toEqual({ error: "That application no longer exists." });
   });
 });

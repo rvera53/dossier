@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 
+import { ClaudePromptDialog, promptOfChat } from "@/components/claude-prompt-dialog";
 import { plainUnit, type UnitRenderer } from "@/components/documents/document-page";
 import { DocumentPreview } from "@/components/documents/document-preview";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
@@ -261,6 +262,8 @@ export type ApplicationViewProps = {
   initialTab: Tab;
   /** Whether an AI provider is set up; without one, the AI buttons point to Settings. */
   aiReady: boolean;
+  /** Local change: "Write the email" and the messages (answers to the offer, follow-ups) hand the work to a Claude chat (save_email, save_message), as Score does: the connector is on and Dossier has no usable model of its own. */
+  claudeWritesEmail?: boolean;
   /** Units being rewritten in the background (E8-4), e.g. since before a reload. */
   rewriting: { jobId: string; document: DocumentKind; unitId: string }[];
   /** Every change across the documents, and the questions answered, newest first (E30-11). */
@@ -321,6 +324,7 @@ export function ApplicationView({
   checkingRequirements = null,
   initialTab,
   aiReady,
+  claudeWritesEmail = false,
   rewriting: rewritingAtLoad,
   messages,
   history = [],
@@ -386,6 +390,8 @@ export function ApplicationView({
     Object.fromEntries(rewritingAtLoad.map(({ jobId, document, unitId }) => [keyOf(document, unitId), { jobId, revision: 0 }])),
   );
   const [emailJob, setEmailJob] = useState<Rewrite | null>(writingEmail ? { jobId: writingEmail, revision: 0 } : null);
+  const [emailHandoff, setEmailHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
+  const [messageHandoff, setMessageHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
   // The letter written again in another tone or language (E30-9).
   const [letterJob, setLetterJob] = useState<Rewrite | null>(letter && writingDocuments.letter ? { jobId: writingDocuments.letter, revision: 0 } : null);
   // What it's being written in, until the page has it.
@@ -698,16 +704,22 @@ export function ApplicationView({
    * follow-up (E30-8): drafted on this click, shown where it can be sent.
    */
   const draftMessage = (kind: MessageKind) => {
-    if (!aiReady) return needsAi();
+    if (!aiReady && !claudeWritesEmail) return needsAi();
     if (messageJob) return;
     setMessageJob({ jobId: "", revision: 0 });
     selectTab(messageTab);
-    void startWritingMessage({ id: application.id, kind }).then((result) => {
+    void startWritingMessage({ id: application.id, kind }).then(async (result) => {
       if (!result.ok) {
         setMessageJob(null);
         return void toast(result.error);
       }
-      setMessageJob({ jobId: result.data, revision: 0 });
+      if ("handoff" in result.data) {
+        // Local change: a Claude chat writes it and saves it with save_message.
+        setMessageJob(null);
+        const prompt = promptOfChat(result.data.handoff);
+        return void setMessageHandoff({ prompt, chatUrl: result.data.handoff, copied: await copyText(prompt) });
+      }
+      setMessageJob({ jobId: result.data.jobId, revision: 0 });
     });
   };
 
@@ -759,8 +771,8 @@ export function ApplicationView({
     const url = new URL(window.location.href);
     url.searchParams.delete("start");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    if (!aiReady) return;
     if (start === "prepare") {
+      if (!aiReady) return;
       void startPreparing({ id: application.id }).then((result) => {
         if (!result.ok) return void toast(result.error);
         setFitOpen(true);
@@ -768,16 +780,21 @@ export function ApplicationView({
       });
       return;
     }
+    if (!aiReady && !claudeWritesEmail) return;
     // Where it can be sent: the conversation in the Gmail thread, else with the email.
     const where = threadReady ? "conversation" : "email";
     url.searchParams.set("tab", where);
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    void startWritingMessage({ id: application.id, kind: "follow-up" }).then((result) => {
+    void startWritingMessage({ id: application.id, kind: "follow-up" }).then(async (result) => {
       if (!result.ok) return void toast(result.error);
       setTab(where);
-      setMessageJob({ jobId: result.data, revision: 0 });
+      if ("handoff" in result.data) {
+        const prompt = promptOfChat(result.data.handoff);
+        return void setMessageHandoff({ prompt, chatUrl: result.data.handoff, copied: await copyText(prompt) });
+      }
+      setMessageJob({ jobId: result.data.jobId, revision: 0 });
     });
-  }, [start, aiReady, application.id, threadReady]);
+  }, [start, aiReady, claudeWritesEmail, application.id, threadReady]);
 
   /** Another tone or language on the letter's toolbar (E30-9): the letter is written again in it. */
   const rewriteInLetter = (change: { tone?: Tone; language?: string }) => {
@@ -818,17 +835,20 @@ export function ApplicationView({
     toast("Wrote the letter again. The one before is in its history.");
   };
 
-  /** "Write the email" and "Rewrite" on the Email tab: written in the background. */
+  /** "Write the email" and "Rewrite" on the Email tab: written in the background, or by a Claude chat (local change). */
   const writeEmail = async () => {
-    if (!aiReady) return needsAi();
+    if (!aiReady && !claudeWritesEmail) return needsAi();
     if (emailJob) return;
     setEmailJob({ jobId: "", revision: 0 });
     const result = await startWritingEmail({ id: application.id });
-    if (result.ok) setEmailJob({ jobId: result.data, revision: 0 });
-    else {
+    if (!result.ok) {
       setEmailJob(null);
       toast(result.error);
-    }
+    } else if ("handoff" in result.data) {
+      setEmailJob(null);
+      const prompt = promptOfChat(result.data.handoff);
+      setEmailHandoff({ prompt, chatUrl: result.data.handoff, copied: await copyText(prompt) });
+    } else setEmailJob({ jobId: result.data.jobId, revision: 0 });
   };
 
   const emailChanged = (job: JobView<WriteEmailResult>) => {
@@ -871,7 +891,7 @@ export function ApplicationView({
    * "Add to profile" on a gap in the Fit column (E8-7, E30-5): the skill,
    * linked to the role it was used in, then an offer to rewrite that role.
    */
-  const addSkill = async (index: number, _skill: string, { experienceId, did }: GapAnswer) => {
+  const addSkill = async (index: number, _skill: string | null, { experienceId, did }: GapAnswer) => {
     const result = await addMatchSkill({ id: application.id, index, experienceId, did: did || undefined });
     if (!result.ok) {
       toast(result.error);
@@ -879,7 +899,13 @@ export function ApplicationView({
     }
     const { name, where, experienceId: linked } = result.data;
     const unit = linked ? resume?.units.find((entry) => entry.id === `experience:${linked}`) : undefined;
-    if (!linked) toast(`Added “${name}” to your skills. Attach it to a role under Experience to make it count.`);
+    // Local change: experience without a skill, added as a line in a role.
+    if (!name && !unit) toast(`Added it to your profile, at ${where}.`);
+    else if (!name)
+      toast(`Added it to your profile, at ${where}. Rewrite that role on the resume?`, {
+        action: { label: "Rewrite it", onClick: () => void regenerate(DocumentKind.RESUME, unit!) },
+      });
+    else if (!linked) toast(`Added “${name}” to your skills. Attach it to a role under Experience to make it count.`);
     else if (!unit) toast(`Added “${name}” to your profile, at ${where}.`);
     else
       toast(`Added “${name}” to your profile, at ${where}. Rewrite that role on the resume?`, {
@@ -1170,6 +1196,14 @@ export function ApplicationView({
       />
 
       <div className="flex min-h-0 flex-1">
+      <ClaudePromptDialog
+        title="Write the message in Claude"
+        then="reload this page once Claude has saved the message"
+        prompt={messageHandoff?.prompt ?? null}
+        chatUrl={messageHandoff?.chatUrl ?? null}
+        copied={messageHandoff?.copied ?? false}
+        onClose={() => setMessageHandoff(null)}
+      />
       <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
         {application.status === "OFFER" && !showFit ? (
           <OfferPanel
@@ -1177,7 +1211,7 @@ export function ApplicationView({
             offer={offer}
             postedSalary={application.salary ?? ""}
             drafting={messageJob !== null}
-            aiReady={aiReady}
+            aiReady={aiReady || claudeWritesEmail}
             onDraft={draftMessage}
             fitLine={match && match.items.length > 0 ? `${matchScore(match).hit} of ${matchScore(match).total} requirements covered` : "No requirements checked yet"}
             onShowFit={() => setShowFit(true)}
@@ -1342,6 +1376,14 @@ export function ApplicationView({
         </TabsContent>
 
         <TabsContent value="email" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
+          <ClaudePromptDialog
+            title="Write the email in Claude"
+            then="reload this page once Claude has saved the email"
+            prompt={emailHandoff?.prompt ?? null}
+            chatUrl={emailHandoff?.chatUrl ?? null}
+            copied={emailHandoff?.copied ?? false}
+            onClose={() => setEmailHandoff(null)}
+          />
           <EmailTab
             applicationId={application.id}
             units={emailUnits}

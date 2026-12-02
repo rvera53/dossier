@@ -226,6 +226,26 @@ describe("the Claude connector's tools (#221)", () => {
     expect((await tool("update_application", { application_id: id, change: "Too late", match: [] })).text).toContain("Only a Draft");
   });
 
+  it("saves the email for a Draft, and get_application reads it back", async () => {
+    const saved = await tool("save_application", {
+      posting_text: "Product Designer at Acme. Send your resume to jobs@acme.example",
+      details: { company: "Acme", role: "Product Designer" },
+      resume: { summary: "Designer who ships calm products.", roles: [], skills: ["Figma"] },
+      cover_letter: { paragraphs: [{ text: "I'd like to help Acme." }] },
+    });
+    const id = saved.json.application_id as string;
+
+    const first = await tool("save_email", { application_id: id, to: "jobs@acme.example", subject: "Product Designer", body: "Hello,\n\nMy resume is attached." });
+    expect(first.json).toMatchObject({ application_id: id, email: "Saved the email." });
+    expect(first.json.link).toContain(`/applications/${id}?tab=email`);
+    expect((await tool("get_application", { id })).json.email).toContain("My resume is attached.");
+    expect((await tool("save_email", { application_id: id, subject: "Again", body: "Hi again." })).json).toMatchObject({ email: expect.stringMatching(/^Replaced/) });
+
+    expect(await tool("save_email", { application_id: id, subject: "", body: "Hi" })).toMatchObject({ isError: true });
+    await tool("set_application_status", { id, status: "SENT" });
+    expect((await tool("save_email", { application_id: id, subject: "Late", body: "Too late." })).text).toContain("Only a Draft");
+  });
+
   it("keeps what was left out of the resume out when it changes a Draft", async () => {
     const saved = await tool("save_application", {
       posting_text: "Product Designer at Acme",
@@ -379,5 +399,18 @@ describe("the Claude connector's tools (#221)", () => {
     await tool("save_job_scores", { scores: [{ posting_id: keep.id, save: true, ...answers }, { posting_id: skip.id, ...answers }] });
     expect((await prisma().posting.findUniqueOrThrow({ where: { id: keep.id } })).savedAt).not.toBeNull();
     expect((await prisma().posting.findUniqueOrThrow({ where: { id: skip.id } })).savedAt).toBeNull();
+  });
+
+  it("fills a pasted posting's empty details with what Claude read from it, and leaves the rest (local change)", async () => {
+    const pasted = await prisma().posting.create({ data: { source: "PASTED", externalId: "x1", title: "", company: "", place: "Querétaro", description: "Mac Admin at Acme." } });
+    const searched = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "x2", title: "", company: "Northwind" } });
+    const details = { title: "Mac Admin", company: "Acme", place: "Remote", salary: "$50,000" };
+    expect((await tool("save_job_scores", { scores: [{ posting_id: pasted.id, ...details, ...answers }, { posting_id: searched.id, ...details, ...answers }] })).json).toMatchObject({
+      saved: [{ posting_id: pasted.id, title: "Mac Admin" }, { posting_id: searched.id }],
+    });
+    expect(await prisma().posting.findUniqueOrThrow({ where: { id: pasted.id } })).toMatchObject({ title: "Mac Admin", company: "Acme", matchCompany: "acme", place: "Querétaro", salary: "$50,000" });
+    // Only a pasted posting takes them: a portal's posting keeps what the portal gave.
+    expect(await prisma().posting.findUniqueOrThrow({ where: { id: searched.id } })).toMatchObject({ title: "", company: "Northwind", salary: "" });
+    expect(await prisma().postingScore.count({ where: { externalId: { in: ["x1", "x2"] } } })).toBe(2);
   });
 });

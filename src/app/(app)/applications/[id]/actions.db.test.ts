@@ -60,8 +60,13 @@ const calendar = vi.hoisted(() => ({
   sync: vi.fn<(id: string) => Promise<{ inCalendar: boolean; eventLink: string | null }>>(async () => ({ inCalendar: false, eventLink: null })),
 }));
 vi.mock("@/lib/google/availability", () => ({ syncInterviewToCalendar: calendar.sync }));
-const ai = vi.hoisted(() => ({ ready: true }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => ai.ready }));
+const ai = vi.hoisted(() => ({ ready: true, claude: false }));
+vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => ai.ready, isAiUsable: async () => ai.ready }));
+vi.mock("@/lib/connector/handoff", () => ({
+  handsOffToClaude: async (aiUsable: boolean) => !aiUsable && ai.claude,
+  handOffEmail: async ({ id }: { id: string }) => `https://claude.ai/new?q=${id}`,
+  handOffMessage: async ({ id }: { id: string }, kind: string) => `https://claude.ai/new?q=${id}-${kind}`,
+}));
 // Jobs are queued for real, but don't run.
 vi.mock("@/lib/jobs/runner", async (importOriginal) => {
   const runner = await importOriginal<typeof import("@/lib/jobs/runner")>();
@@ -83,6 +88,7 @@ const resume = [
 
 beforeEach(async () => {
   ai.ready = true;
+  ai.claude = false;
   await resetDatabase(prisma());
   await prisma().application.create({
     data: {
@@ -593,6 +599,20 @@ describe("addMatchSkill (E8-7)", () => {
     expect(match).toMatchObject({ items: [{ result: "covered", skill: "Kubernetes", experienceIds: [role.id], note: "At Northwind" }, { result: "gap" }] });
   });
 
+  it("adds experience that isn't a skill as one line in the role it was done in, which covers it (local change)", async () => {
+    const { profileId } = await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } });
+    const role = await prisma().experience.create({ data: { profileId: profileId ?? TEST_PROFILE_ID, company: "Northwind", role: "Designer", bullets: "Led the portal" } });
+    // Without the role or what was done, there's nothing to add.
+    expect(await addMatchSkill({ id: "app-1", index: 1, experienceId: role.id })).toMatchObject({ ok: false, error: "Choose the role and say what you did there." });
+    expect(await addMatchSkill({ id: "app-1", index: 1, did: "Built a bank's app" })).toMatchObject({ ok: false });
+    const result = await addMatchSkill({ id: "app-1", index: 1, experienceId: role.id, did: "Designed the payouts\nflow for a bank " });
+    expect(result).toEqual({ ok: true, data: { name: "", where: "Northwind", experienceId: role.id } });
+    expect((await prisma().experience.findUniqueOrThrow({ where: { id: role.id } })).bullets).toBe("Led the portal\nDesigned the payouts flow for a bank");
+    expect(await prisma().skill.count()).toBe(0);
+    const { match } = await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } });
+    expect(match).toMatchObject({ items: [{ result: "gap" }, { result: "covered", experienceIds: [role.id], note: "At Northwind" }] });
+  });
+
   it("refuses a role from another profile", async () => {
     const other = await prisma().profile.create({ data: { name: "Other" } });
     const role = await prisma().experience.create({ data: { profileId: other.id, company: "Elsewhere" } });
@@ -678,9 +698,17 @@ describe("the offer and drafted messages (E30-7, E30-8)", () => {
 
   it("starts a draft on the click, one at a time", async () => {
     const result = await startWritingMessage({ id: "app-1", kind: "accept" });
-    const job = await prisma().job.findUniqueOrThrow({ where: { id: result.ok ? result.data : "" } });
+    const job = await prisma().job.findUniqueOrThrow({ where: { id: result.ok && "jobId" in result.data ? result.data.jobId : "" } });
     expect(job).toMatchObject({ type: "write-message", key: "message:app-1", input: { applicationId: "app-1", kind: "accept" } });
     expect(await startWritingMessage({ id: "app-1", kind: "decline" })).toMatchObject({ ok: false });
+  });
+
+  it("hands the message to a Claude chat when the connector is on and there's no AI model (local change)", async () => {
+    ai.ready = false;
+    ai.claude = true;
+    expect(await startWritingMessage({ id: "app-1", kind: "accept" })).toEqual({ ok: true, data: { handoff: "https://claude.ai/new?q=app-1-accept" } });
+    expect(await prisma().job.count({ where: { key: "message:app-1" } })).toBe(0);
+    expect(await startWritingMessage({ id: "gone", kind: "accept" })).toEqual({ ok: false, error: "That application no longer exists." });
   });
 
   it("edits a draft, and \"I sent it\" lets it go and restarts Quiet for", async () => {
@@ -889,7 +917,7 @@ describe("the email", () => {
   it("is written in the background, following a job already under way", async () => {
     const first = await startWritingEmail({ id: "app-1" });
     expect(first.ok).toBe(true);
-    expect(await prisma().job.findUniqueOrThrow({ where: { id: first.ok ? first.data : "" } })).toMatchObject({
+    expect(await prisma().job.findUniqueOrThrow({ where: { id: first.ok && "jobId" in first.data ? first.data.jobId : "" } })).toMatchObject({
       type: "write-email",
       key: "email:app-1",
       applicationId: "app-1",
@@ -902,6 +930,14 @@ describe("the email", () => {
     expect(await startWritingEmail({ id: "gone" })).toEqual({ ok: false, error: "That application no longer exists." });
     ai.ready = false;
     expect(await startWritingEmail({ id: "app-1" })).toMatchObject({ ok: false, error: expect.stringMatching(/needs an AI provider/) });
+  });
+
+  it("hands the email to a Claude chat when the connector is on and there's no AI model", async () => {
+    ai.ready = false;
+    ai.claude = true;
+    expect(await startWritingEmail({ id: "app-1" })).toEqual({ ok: true, data: { handoff: "https://claude.ai/new?q=app-1" } });
+    expect(await prisma().job.count({ where: { key: "email:app-1" } })).toBe(0);
+    expect(await startWritingEmail({ id: "gone" })).toEqual({ ok: false, error: "That application no longer exists." });
   });
 
   it("lets the recipient be emptied, but nothing else", async () => {

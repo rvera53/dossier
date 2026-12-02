@@ -7,7 +7,21 @@ import type { JobView } from "@/lib/jobs/runner";
 
 import { cancel } from "@/lib/jobs/actions";
 
-import { addGapSkill, addSentApplication, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
+import {
+  addGapExperience,
+  addGapSkill,
+  addSentApplication,
+  claudeApplication,
+  claudeScore,
+  fetchPostingText,
+  handOffToClaude,
+  savePostingForLater,
+  scoreWithClaude,
+  startReadingPosting,
+  startScoringPosting,
+  startWritingApplication,
+  writeScoredWithClaude,
+} from "./actions";
 import { NewApplication } from "./new-application";
 
 vi.mock("./actions", () => ({
@@ -16,9 +30,14 @@ vi.mock("./actions", () => ({
   startWritingApplication: vi.fn(),
   savePostingForLater: vi.fn(),
   addGapSkill: vi.fn(),
+  addGapExperience: vi.fn(),
   fetchPostingText: vi.fn(),
   handOffToClaude: vi.fn(),
   addSentApplication: vi.fn(),
+  scoreWithClaude: vi.fn(),
+  claudeScore: vi.fn(),
+  writeScoredWithClaude: vi.fn(),
+  claudeApplication: vi.fn(),
 }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
@@ -355,12 +374,32 @@ describe("the review (E31-3)", () => {
     vi.mocked(addGapSkill).mockResolvedValue({ ok: true, data: { name: "Accessibility", where: "Northwind", experienceId: "role-1" } });
     await review({ roles: { first: [{ id: "role-1", label: "Northwind, 2021 – now" }] }, profiles: [{ id: "first", name: "Design" }], defaultProfileId: "first" });
     const fit = within(screen.getAllByRole("complementary", { name: "How you fit" })[0]);
-    await userEvent.click(fit.getByRole("button", { name: "Add to profile" }));
+    await userEvent.click(within(fit.getByText("Accessibility know-how").closest("li") as HTMLElement).getByRole("button", { name: "Add to profile" }));
     await userEvent.type(fit.getByLabelText(/^What you did with it/), "Audited the checkout.");
     await userEvent.click(within(fit.getByRole("group", { name: "Add Accessibility to your profile" })).getByRole("button", { name: "Add to profile" }));
     expect(addGapSkill).toHaveBeenCalledWith({ profileId: "first", name: "Accessibility", experienceId: "role-1", did: "Audited the checkout." });
     expect(fit.getByText("3 of 4 covered")).toBeInTheDocument();
     expect(fit.getByText("At Northwind")).toBeInTheDocument();
+  });
+
+  it("adds experience that isn't a skill as a line in a role, which covers it (local change)", async () => {
+    vi.mocked(addGapExperience).mockResolvedValue({ ok: true, data: { where: "Northwind", experienceId: "role-1" } });
+    await review({ roles: { first: [{ id: "role-1", label: "Northwind, 2021 – now" }] }, profiles: [{ id: "first", name: "Design" }], defaultProfileId: "first" });
+    const fit = within(screen.getAllByRole("complementary", { name: "How you fit" })[0]);
+    // "Experience with payments" names no skill: it's added as what was done in a role.
+    const row = fit.getByText("Experience with payments").closest("li")!;
+    await userEvent.click(within(row as HTMLElement).getByRole("button", { name: "Add to profile" }));
+    const form = fit.getByRole("group", { name: "Add this experience to your profile" });
+    expect(within(form).queryByRole("option", { name: "Not in a role, only my skills" })).not.toBeInTheDocument();
+    expect(within(form).getByLabelText("Where you did it")).toHaveValue("role-1");
+    const add = within(form).getByRole("button", { name: "Add to profile" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    await userEvent.type(within(form).getByLabelText("What you did there"), "Designed the payouts flow.");
+    await userEvent.click(add);
+    expect(addGapExperience).toHaveBeenCalledWith({ profileId: "first", experienceId: "role-1", did: "Designed the payouts flow." });
+    expect(addGapSkill).not.toHaveBeenCalled();
+    expect(fit.getByText("3 of 4 covered")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText("At Northwind")).toBeInTheDocument();
   });
 
   it("keeps “I don't have this” for the application", async () => {
@@ -616,3 +655,146 @@ describe("keeping the draft (E7-7)", () => {
   });
 });
 
+describe("scoring it with Claude first (local change)", () => {
+  const chat = (prompt: string) => `https://claude.ai/new?q=${encodeURIComponent(prompt)}`;
+  const since = "2026-12-01T18:00:00.000Z";
+  const review = {
+    extracted: {
+      title: "Mac Admin · Acme", company: "Acme", role: "Mac Admin", location: "Querétaro", mode: "Remote", salary: null, deadline: null,
+      requirements: [
+        { text: "Jamf Pro", kind: "skill", skill: "Jamf", years: null, language: null },
+        { text: "Python scripting", kind: "skill", skill: "Python", years: null, language: null },
+      ],
+      asksForReferences: false, language: null,
+    },
+    extractedWith: "claude-chat",
+    match: {
+      items: [
+        { requirement: "Jamf Pro", result: "covered", skill: null, experienceIds: [], note: "Mac Admin at Northwind", mustHave: true, addable: null },
+        { requirement: "Python scripting", result: "gap", skill: null, experienceIds: [], note: null, mustHave: false, addable: "Python" },
+      ],
+    },
+    matchedWith: "claude-chat",
+    fit: { score: 74, reasons: ["Jamf at Northwind."], redFlags: ["Python is missing."] },
+  } as const;
+  /** A promise the test settles, as a server answer that hasn't come back yet. */
+  function later<T>() {
+    let settle!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => (settle = resolve));
+    return { promise, settle };
+  }
+
+  beforeEach(() => {
+    vi.mocked(scoreWithClaude).mockReset().mockResolvedValue({ ok: true, data: { url: chat("Score it"), postingId: "posting-1", since } });
+    vi.mocked(claudeScore).mockReset();
+    vi.mocked(writeScoredWithClaude).mockReset().mockResolvedValue({ ok: true, data: { url: chat("Write it"), since: "2026-12-01T18:05:00.000Z" } });
+    vi.mocked(claudeApplication).mockReset();
+  });
+
+  async function scoreIt() {
+    render(<NewApplication {...props} aiReady={false} writeInClaude />);
+    await userEvent.type(screen.getByLabelText("Job posting"), "Mac Admin at Acme.");
+    await userEvent.click(screen.getByRole("button", { name: "Score it with Claude" }));
+  }
+
+  it("offers to score it before writing, and shows the prompt to score it, while the page waits for the score", async () => {
+    const score = later<{ ok: true; data: null }>();
+    vi.mocked(claudeScore).mockReturnValue(score.promise);
+    await scoreIt();
+    expect(scoreWithClaude).toHaveBeenCalledWith({ posting: "Mac Admin at Acme.", postingUrl: "", profileId: undefined, postingId: null });
+    const dialog = await screen.findByRole("dialog", { name: "Score it with Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Score it");
+    expect(within(dialog).getByText(/the review shows as soon as Claude saves the score/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("heading", { name: "Waiting for Claude's score…" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The posting is already in Saved.");
+    // Nothing to write until the score is in.
+    expect(screen.queryByRole("button", { name: "Write it with Claude" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?step=review");
+    expect(claudeScore).toHaveBeenCalledWith({ postingId: "posting-1", profileId: undefined, since });
+    // Nothing is read by Dossier, and leaving doesn't ask: the chat goes on without the page.
+    expect(startReadingPosting).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show the prompt again" }));
+    expect(await screen.findByRole("dialog", { name: "Score it with Claude" })).toBeInTheDocument();
+  });
+
+  it("shows Claude's score as the review, then hands the writing to Claude and opens the application it saves", async () => {
+    vi.mocked(claudeScore).mockResolvedValue({ ok: true, data: review as never });
+    const saved = later<{ ok: true; data: string }>();
+    vi.mocked(claudeApplication).mockReturnValue(saved.promise);
+    await scoreIt();
+    expect(await screen.findByRole("heading", { name: "What Claude read from the posting" })).toBeInTheDocument();
+    // The dialog closes once the score is in.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("1 of 2 covered")).toBeInTheDocument();
+    expect(screen.getByText("Jamf Pro")).toBeInTheDocument();
+    expect(screen.getByText("Python scripting")).toBeInTheDocument();
+    // Claude writes both from the posting it read: nothing to edit or choose here.
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit what I read" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resume and letter")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Language" })).toHaveDisplayValue("The posting's language");
+    expect(screen.getByLabelText("Anything I should know?")).toHaveAttribute("maxLength", "300");
+
+    await userEvent.type(screen.getByLabelText("Anything I should know?"), "Vivo en Querétaro.");
+    await userEvent.click(screen.getAllByRole("button", { name: "Write it with Claude" })[0]);
+    expect(writeScoredWithClaude).toHaveBeenCalledWith({ postingId: "posting-1", profileId: undefined, tone: "WARM", language: "", note: "Vivo en Querétaro.", knownGaps: [] });
+    const dialog = await screen.findByRole("dialog", { name: "Write it with Claude" });
+    expect(within(dialog).getByLabelText("Prompt")).toHaveValue("Write it");
+    expect(within(dialog).getByText(/the application opens as soon as Claude saves it/)).toBeInTheDocument();
+    expect(screen.getByText("Waiting for Claude to save it. It opens here once it's saved.")).toBeInTheDocument();
+    expect(claudeApplication).toHaveBeenCalledWith({ postingId: "posting-1", since: "2026-12-01T18:05:00.000Z" });
+    expect(startWritingApplication).not.toHaveBeenCalled();
+
+    await act(async () => saved.settle({ ok: true, data: "app-9" }));
+    expect(router.replace).toHaveBeenCalledWith("/applications/app-9");
+    expect(toast).toHaveBeenCalledWith("Claude saved it. Here it is.");
+  });
+
+  it("scores it again in Claude from the review, and keeps the review when going back and on with the same posting", async () => {
+    vi.mocked(claudeScore).mockResolvedValueOnce({ ok: true, data: review as never }).mockReturnValue(new Promise(() => {}));
+    await scoreIt();
+    await screen.findByRole("heading", { name: "What Claude read from the posting" });
+    await userEvent.click(screen.getByRole("link", { name: "New" }));
+    await userEvent.click(screen.getByRole("button", { name: "Score it with Claude" }));
+    expect(await screen.findByRole("heading", { name: "What Claude read from the posting" })).toBeInTheDocument();
+    expect(scoreWithClaude).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByText(/How it fits, in more ways/));
+    await userEvent.click(screen.getByRole("button", { name: "Score it again" }));
+    expect(scoreWithClaude).toHaveBeenCalledTimes(2);
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(screen.getByRole("heading", { name: "Waiting for Claude's score…" })).toBeInTheDocument();
+  });
+
+  it("says why it stopped waiting, with a way back to the posting", async () => {
+    vi.mocked(claudeScore).mockResolvedValue({ ok: false, error: "That posting is no longer in Positions. Go back to the posting and score it again." });
+    await scoreIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That posting is no longer in Positions.");
+    await userEvent.click(screen.getByRole("button", { name: "← Back to the posting" }));
+    expect(screen.getByLabelText("Job posting")).toHaveValue("Mac Admin at Acme.");
+  });
+
+  it("doesn't hand it over while the profile's levels aren't chosen", async () => {
+    vi.mocked(scoreWithClaude).mockResolvedValue({ ok: false, error: "Set the levels for My profile first. Choose them in Profile → Jobs it's for." });
+    await scoreIt();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Job posting")).toBeInTheDocument();
+    expect(claudeScore).not.toHaveBeenCalled();
+  });
+
+  it("goes on waiting after a reload in the same tab", async () => {
+    vi.mocked(claudeScore).mockReturnValue(new Promise(() => {}));
+    const { unmount } = render(<NewApplication {...props} aiReady={false} writeInClaude />);
+    await userEvent.type(screen.getByLabelText("Job posting"), "Mac Admin at Acme.");
+    await userEvent.click(screen.getByRole("button", { name: "Score it with Claude" }));
+    await screen.findByRole("dialog", { name: "Score it with Claude" });
+    unmount();
+    vi.mocked(claudeScore).mockClear();
+    render(<NewApplication {...props} aiReady={false} writeInClaude />);
+    expect(await screen.findByRole("heading", { name: "Waiting for Claude's score…" })).toBeInTheDocument();
+    expect(claudeScore).toHaveBeenCalledWith({ postingId: "posting-1", profileId: undefined, since });
+  });
+});

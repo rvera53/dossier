@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 
 import { activityTimeline } from "@/lib/activity";
-import { isAiConfigured } from "@/lib/ai/config";
+import { isAiConfigured, isAiUsable } from "@/lib/ai/config";
+import { handsOffToClaude } from "@/lib/connector/handoff";
 import { editsSchema, matchSchema } from "@/lib/application-data";
 import { applicationFlag, latestContact } from "@/lib/application-flag";
 import { loadApplication, loadDocuments, readJson } from "@/lib/application-documents";
@@ -235,6 +236,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       letterDate={letterDate}
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
+      claudeWritesEmail={await handsOffToClaude(await isAiUsable())}
       rewriting={rewriting}
       messages={messages}
       history={history}

@@ -11,6 +11,9 @@ import { factorsFrom } from "@/lib/ai/tasks/score-posting";
 import { unitsSchema } from "@/lib/application-data";
 import { fitFromAnswers } from "@/lib/fit";
 import { countryCodeFor, countryName } from "@/lib/job-search/countries";
+import { PASTED_SOURCE } from "@/lib/job-search/sources";
+import { formatCalendarDate } from "@/lib/dates";
+import { companyKey } from "@/lib/dedupe";
 import { fullText } from "@/lib/job-search/find";
 import {
   DEFAULT_RADIUS_KM,
@@ -27,6 +30,7 @@ import {
 } from "@/lib/job-search/search";
 import { getJob, startJob } from "@/lib/jobs/runner";
 import { withoutPrivateParts } from "@/lib/letter-frame";
+import { messageDraftSchema } from "@/lib/message-draft";
 import { coverageOf, fitWords } from "@/lib/posting-coverage";
 import { FETCH_MESSAGES, fetchPosting } from "@/lib/posting-fetch";
 import { saveScore } from "@/lib/posting-scores";
@@ -50,10 +54,14 @@ import { readPastedPosting } from "./handoff";
 import {
   reviseWrittenApplication,
   saveWrittenApplication,
+  saveWrittenEmail,
+  saveWrittenMessage,
   WRITTEN_IN_CLAUDE,
   writtenDetailsSchema,
+  writtenEmailSchema,
   writtenLetterSchema,
   writtenMatchSchema,
+  writtenMessageSchema,
   writtenResumeSchema,
 } from "./write";
 
@@ -180,7 +188,15 @@ const answersSchema = z.object({
       z.object({
         text: z.string().trim().min(1).max(300).describe("One thing the posting asks of applicants, copied word for word from the posting"),
         must_have: z.boolean().describe(`true for ${REQUIREMENT_KINDS.must.means} false for ${REQUIREMENT_KINDS.nice.means}`),
-        covered: z.boolean().describe("Whether the profile shows it, anywhere in it, directly or clearly, never a stretch"),
+        // Local change: judged by what the experience is, not by matching words, so the user doesn't fill in gaps the profile already covers.
+        covered: z
+          .boolean()
+          .describe(
+            "Whether the profile shows it, anywhere in it: its skills, roles, their points, facts or summary. Judge by what the experience is, not the words: " +
+              "the same work under another name counts, such as ticket handling and escalations shown by ServiceNow ticketing and escalated troubleshooting, " +
+              "device lifecycle by fleet management, or vendor coordination by years at an IT service provider. A broader or more advanced version counts for a narrower ask. " +
+              "Never count what the profile doesn't show at all, and never stretch a loosely related skill into a different one",
+          ),
         evidence: z.string().max(120).optional().describe("When covered: the part of the profile that shows it, in a few words, such as \"Senior Designer at Acme\" or \"Figma (skill)\""),
         skill: z.string().max(60).optional().describe("The one skill, tool or language it's about, as the user would list it, such as \"Kubernetes\"; left out when it's about something else, such as years or a degree"),
       }),
@@ -339,6 +355,7 @@ export function createDossierServer(origin: string): McpServer {
         "Saves how well postings fit a profile (from a search_jobs search by number, or handed over by posting_id), so Positions shows how many of each posting's requirements the profile covers, with the reasons. " +
         "Read the profile with get_profile first, and the whole posting with get_posting when the snippet is too short to judge. " +
         "For each posting, answer the questions Dossier's scoring models answer: each requirement, whether it's a must-have and whether the profile shows it; then work, extra activities, education, seniority and location. Dossier adds the answers up. " +
+        "Mark a requirement covered whenever the profile shows the same experience in other words, so the user doesn't have to fill in what's already there; name where in evidence. " +
         "Never invent experience, and never use age, gender, nationality or any other protected characteristic.",
       inputSchema: z.object({
         search_id: z.string().max(100).optional().describe("The search the numbered postings are from"),
@@ -348,6 +365,11 @@ export function createDossierServer(origin: string): McpServer {
               number: z.number().int().min(1).optional().describe("The posting's number in the search"),
               posting_id: z.string().max(100).optional().describe("Instead of a number: a posting Dossier handed over"),
               save: z.boolean().optional().describe("Also put it in Saved, as the Save button in Positions does"),
+              // Local change: a posting pasted into New application comes without these.
+              title: z.string().trim().max(300).optional().describe("For a pasted posting: the job title, as the posting says it"),
+              company: z.string().trim().max(200).optional().describe("For a pasted posting: the company, as the posting says it"),
+              place: z.string().trim().max(200).optional().describe("For a pasted posting: where the job is, as the posting says it, e.g. 'Querétaro' or 'Remote'"),
+              salary: z.string().trim().max(200).optional().describe("For a pasted posting: the pay, as the posting says it"),
             }),
           )
           .min(1)
@@ -369,7 +391,13 @@ export function createDossierServer(origin: string): McpServer {
       const saved: { number?: number; posting_id?: string; title: string; covered: string; fit: string }[] = [];
       const missing: (number | string)[] = [];
       for (const entry of scores) {
-        const row = entry.posting_id ? await prisma.posting.findUnique({ where: { id: entry.posting_id } }) : null;
+        let row = entry.posting_id ? await prisma.posting.findUnique({ where: { id: entry.posting_id } }) : null;
+        // Local change: a pasted posting takes the details Claude read from it, where it has none.
+        if (row?.source === PASTED_SOURCE) {
+          const fill = Object.fromEntries((["title", "company", "place", "salary"] as const).filter((field) => !row![field].trim() && entry[field]).map((field) => [field, entry[field]!]));
+          if (fill.company) fill.matchCompany = companyKey(fill.company);
+          if (Object.keys(fill).length > 0) row = await prisma.posting.update({ where: { id: row.id }, data: fill });
+        }
         const posting = row ? foundFromPosting(row) : entry.number ? kept[entry.number - 1] : undefined;
         if (!posting) {
           missing.push(entry.posting_id ?? entry.number ?? "?");
@@ -434,7 +462,8 @@ export function createDossierServer(origin: string): McpServer {
     "get_application",
     {
       title: "Read an application",
-      description: "One application with its posting, how the profile matches it, and the tailored resume and cover letter as text. Private notes and contact details are left out.",
+      description:
+        "One application with its posting, how the profile matches it, the tailored resume, cover letter and email to send it with as text, and, when there is one, the offer and the message drafted about it. Private notes and contact details are left out.",
       inputSchema: z.object({ id: z.string().min(1).max(100) }),
       annotations: { readOnlyHint: true },
     },
@@ -453,10 +482,17 @@ export function createDossierServer(origin: string): McpServer {
           postingUrl: true,
           postingText: true,
           match: true,
+          language: true,
+          sentAt: true,
+          messageDraft: true,
+          offer: { select: { salary: true, startDate: true, decideBy: true, holidays: true, office: true } },
           documents: { select: { kind: true, units: true } },
         },
       });
       if (!application) return failure("That application no longer exists.");
+      const { offer } = application;
+      const day = (date: Date | null) => (date ? formatCalendarDate(date) : undefined);
+      const message = messageDraftSchema.safeParse(application.messageDraft);
       const doc = (kind: DocumentKind) => documentText(application.documents.find((document) => document.kind === kind)?.units);
       return text({
         id: application.id,
@@ -472,6 +508,13 @@ export function createDossierServer(origin: string): McpServer {
         match: application.match,
         resume: doc(DocumentKind.RESUME),
         cover_letter: doc(DocumentKind.COVER_LETTER),
+        email: doc(DocumentKind.EMAIL),
+        language: application.language || undefined,
+        sent: day(application.sentAt),
+        offer: offer
+          ? { salary: offer.salary || undefined, starts: day(offer.startDate), decide_by: day(offer.decideBy), holidays: offer.holidays || undefined, office: offer.office || undefined }
+          : undefined,
+        message: message.success ? { kind: message.data.kind, to: message.data.to, subject: message.data.subject, body: message.data.body } : undefined,
         link: linkTo(`/applications/${application.id}`),
       });
     },
@@ -572,6 +615,58 @@ export function createDossierServer(origin: string): McpServer {
         link: linkTo(`/applications/${application_id}`),
         check_these: revised.unverified.length > 0 ? revised.unverified : undefined,
         next: revised.unverified.length > 0 ? "Dossier marked names or numbers it couldn't find in the profile or posting; tell the user to check them." : undefined,
+      });
+    },
+  );
+
+  server.registerTool(
+    "save_email",
+    {
+      title: "Save the email for an application",
+      description:
+        "Saves the short email to send a Draft application with, on its Email tab, as Dossier's own Write the email does; a later one replaces it, and the one before stays in its history. " +
+        "Read the application with get_application first, and the profile with get_profile. Write to whoever the posting says to send applications to, in the application's language, " +
+        "mention the attached resume and cover letter, and use only facts from the profile. Nothing is sent: the user copies it or opens it in their mail app.",
+      inputSchema: z.object({
+        application_id: z.string().min(1).max(100),
+        ...writtenEmailSchema.shape,
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ application_id, ...email }) => {
+      const saved = await saveWrittenEmail(application_id, email);
+      if ("error" in saved) return failure(saved.error);
+      return text({
+        application_id,
+        email: saved.rewrote ? "Replaced the email; the one before is in its history." : "Saved the email.",
+        link: linkTo(`/applications/${application_id}?tab=email`),
+        check_these: saved.unverified.length > 0 ? saved.unverified : undefined,
+        next: saved.unverified.length > 0 ? "Dossier marked names or numbers it couldn't find in the profile or posting; tell the user to check them." : undefined,
+      });
+    },
+  );
+
+  server.registerTool(
+    "save_message",
+    {
+      title: "Save a message about an application",
+      description:
+        "Saves a short message the user will send about an application, as Dossier's own Draft an acceptance, Ask for more, Decline politely and Draft a follow-up do: " +
+        "kept on the application over any message before it, for the user to read, edit and send. Read the application with get_application first (it has the offer), and the profile with get_profile. " +
+        "Write it in the application's language, under 150 words, and use only facts from the profile, the posting and the offer; never invent other offers. Nothing is sent.",
+      inputSchema: z.object({
+        application_id: z.string().min(1).max(100),
+        ...writtenMessageSchema.shape,
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ application_id, ...message }) => {
+      const saved = await saveWrittenMessage(application_id, message);
+      if ("error" in saved) return failure(saved.error);
+      return text({
+        application_id,
+        message: saved.replaced ? "Saved the message over the one before." : "Saved the message.",
+        link: linkTo(`/applications/${application_id}?tab=email`),
       });
     },
   );

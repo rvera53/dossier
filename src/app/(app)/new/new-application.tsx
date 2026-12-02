@@ -16,11 +16,26 @@ import { READ_POSTING_STEPS } from "@/lib/jobs/application-steps";
 import type { ReadPostingResult } from "@/lib/jobs/read-posting";
 
 import { ClaudePromptDialog, promptOfChat } from "@/components/claude-prompt-dialog";
+import { CLAUDE_CHAT } from "@/lib/connector/claude-chat";
 import { copyText } from "@/lib/copy-text";
 
 
-import { addGapSkill, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
+import {
+  addGapExperience,
+  addGapSkill,
+  claudeApplication,
+  claudeScore,
+  fetchPostingText,
+  handOffToClaude,
+  savePostingForLater,
+  scoreWithClaude,
+  startReadingPosting,
+  startScoringPosting,
+  startWritingApplication,
+  writeScoredWithClaude,
+} from "./actions";
 import { AlreadySent } from "./already-sent";
+import { ClaudeWaiting } from "./claude-waiting";
 import { createDraftStore } from "./draft-store";
 import { PasteStep, type StartFrom } from "./paste-step";
 import { ReviewStep } from "./review-step";
@@ -66,6 +81,10 @@ export type Draft = {
   score?: PostingFit | null;
   /** The profile it's made from (E24-6); missing in drafts from before, which use the default. */
   profileId?: string | null;
+  /** Local change: Claude scoring the posting in a chat: the posting, since when, and the chat's link; null once the score is in. */
+  claude?: { postingId: string; since: string; chatUrl: string } | null;
+  /** Local change: Claude writing it in a chat, since when, and the chat's link. */
+  claudeWrite?: { since: string; chatUrl: string } | null;
 };
 
 /** A posting handed over by "Start application" on Find jobs (E14-8), or by "Write to them" on Startups (#222). */
@@ -162,6 +181,31 @@ export type NewApplicationProps = {
   docLanguage?: string | null;
 };
 
+/**
+ * Runs `check` now and every few seconds while `key` is set, until it says
+ * it's done or `key` changes (local change: waiting for Claude).
+ */
+function usePolling(key: string | null, check: () => Promise<boolean>, every = 3000) {
+  const latest = useRef(check);
+  useLayoutEffect(() => {
+    latest.current = check;
+  });
+  useEffect(() => {
+    if (!key) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const done = await latest.current().catch(() => false);
+      if (!stopped && !done) timer = setTimeout(() => void tick(), every);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [key, every]);
+}
+
 /** The two steps with a URL of their own (E31-1, public 111): `/new?step=paste|review`. */
 type UrlStep = "paste" | "review";
 
@@ -251,7 +295,13 @@ export function NewApplication({
   }, [fromPosting, initial, router]);
   const [starting, setStarting] = useState(false);
   // A posting handed to Claude: its prompt, shown in a dialog (#221, local change).
-  const [handoff, setHandoff] = useState<{ prompt: string; chatUrl: string; copied: boolean } | null>(null);
+  const [handoff, setHandoff] = useState<{ kind: "write" | "score"; prompt: string; chatUrl: string; copied: boolean } | null>(null);
+  const showPrompt = async (kind: "write" | "score", chatUrl: string) => {
+    const prompt = promptOfChat(chatUrl);
+    setHandoff({ kind, prompt, chatUrl, copied: await copyText(prompt) });
+  };
+  // Why waiting for Claude's score stopped, if it did.
+  const [claudeError, setClaudeError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   // "Already sent it?" (public #129), open under the paste step.
   const [alreadySent, setAlreadySent] = useState(false);
@@ -316,8 +366,56 @@ export function NewApplication({
     const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl, profileId }));
     setStarting(false);
     if (!result.ok) return;
-    const prompt = promptOfChat(result.data.url);
-    setHandoff({ prompt, chatUrl: result.data.url, copied: await copyText(prompt) });
+    await showPrompt("write", result.data.url);
+  };
+
+  // Local change: Claude scores the posting first, and the review waits for
+  // the score it saves. What was read before stays until the new score is in.
+  const scoreInClaude = async () => {
+    if (!draft.posting.trim()) return toast("Paste a job posting first.");
+    if (starting) return;
+    // Back and on again with the same posting: keep the review Claude's score made.
+    if (step === "paste" && draft.read && draft.readFor === draft.posting.trim()) return goTo({ step: "review" });
+    setStarting(true);
+    const result = toastResult(await scoreWithClaude({ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null }));
+    setStarting(false);
+    if (!result.ok) return;
+    const { url, postingId, since } = result.data;
+    setClaudeError(null);
+    goTo({ step: "reading", readJobId: null, postingId, claude: { postingId, since, chatUrl: url }, claudeWrite: null });
+    await showPrompt("score", url);
+  };
+
+  // The score, as soon as Claude saves it: the review takes over.
+  const waitingFor = step === "reading" && draft.claude && !claudeError ? draft.claude : null;
+  usePolling(waitingFor && `${waitingFor.postingId} ${waitingFor.since}`, async () => {
+    if (!waitingFor) return true;
+    const result = await claudeScore({ postingId: waitingFor.postingId, profileId, since: waitingFor.since });
+    if (!result.ok) {
+      setClaudeError(result.error);
+      return true;
+    }
+    const read = result.data;
+    if (!read) return false;
+    setDraft((current) =>
+      current.claude?.since === waitingFor.since ? { ...current, step: "review", read, readFor: current.posting.trim(), details: detailsFrom(read.extracted), claude: null, score: null } : current,
+    );
+    setHandoff(null);
+    return true;
+  });
+
+  // Local change: "Write it with Claude" from the review, with what "How to write it" says.
+  const writeScored = async () => {
+    if (!draft.postingId || starting) return;
+    setStarting(true);
+    const result = toastResult(
+      await writeScoredWithClaude({ postingId: draft.postingId, profileId, tone: draft.tone, language: draft.language ?? "", note: draft.note, knownGaps: draft.knownGaps ?? [] }),
+    );
+    setStarting(false);
+    if (!result.ok) return;
+    // Asked again: the first prompt's time still counts, in case that chat saves it.
+    setDraft((current) => ({ ...current, claudeWrite: { since: current.claudeWrite?.since ?? result.data.since, chatUrl: result.data.url } }));
+    await showPrompt("write", result.data.url);
   };
 
   // E7-8: the posting's text from its link, to check before reading it.
@@ -339,7 +437,20 @@ export function NewApplication({
   };
 
   // E30-5 before writing: a gap's skill goes into the profile, with the role it was used in; the row is covered, or partly.
-  const addToProfile = async (index: number, skill: string, answer: GapAnswer): Promise<boolean> => {
+  const addToProfile = async (index: number, skill: string | null, answer: GapAnswer): Promise<boolean> => {
+    // Local change: experience rather than a skill, as a line in a role; the row is covered there.
+    if (skill === null) {
+      const added = toastResult(await addGapExperience({ profileId, experienceId: answer.experienceId ?? "", did: answer.did }));
+      if (!added.ok) return false;
+      const { where, experienceId } = added.data;
+      setDraft((current) => {
+        if (!current.read) return current;
+        const items = current.read.match.items.map((item, position) => (position !== index ? item : { ...item, result: "covered" as const, experienceIds: [experienceId], note: where ? `At ${where}` : "In a role" }));
+        return { ...current, read: { ...current.read, match: { items } } };
+      });
+      toast(`Added it to your profile, at ${where || "that role"}.`);
+      return true;
+    }
     const result = toastResult(await addGapSkill({ profileId, name: skill, experienceId: answer.experienceId, did: answer.did }));
     if (!result.ok) return false;
     const { name, where, experienceId } = result.data;
@@ -408,8 +519,22 @@ export function NewApplication({
     router.push("/jobs?show=saved");
   };
 
-  // Leaving while the posting is read stops it; nothing gets created.
-  const working = step === "reading" && readJob?.status !== "DONE" && readJob?.status !== "FAILED";
+  // The application, as soon as Claude saves it: it opens here.
+  const writingFor = step === "review" && draft.claudeWrite && draft.postingId ? { postingId: draft.postingId, since: draft.claudeWrite.since } : null;
+  usePolling(writingFor && `${writingFor.postingId} ${writingFor.since}`, async () => {
+    if (!writingFor) return true;
+    const result = await claudeApplication(writingFor);
+    if (!result.ok) return true;
+    if (!result.data) return false;
+    toast("Claude saved it. Here it is.");
+    setHandoff(null);
+    leaving.current = true;
+    router.replace(`/applications/${result.data}`);
+    return true;
+  });
+
+  // Leaving while the posting is read stops it; nothing gets created. Claude's chat goes on without the page.
+  const working = step === "reading" && !draft.claude && readJob?.status !== "DONE" && readJob?.status !== "FAILED";
   useLeaveGuard(working, () => {
     if (draft.readJobId) void cancel({ id: draft.readJobId });
   });
@@ -419,11 +544,33 @@ export function NewApplication({
     if (toastResult(await retry({ id: draft.readJobId })).ok) setReadRevision((count) => count + 1);
   };
 
+  const promptDialog = (
+    <ClaudePromptDialog
+      title={handoff?.kind === "score" ? "Score it with Claude" : "Write it with Claude"}
+      then={
+        handoff?.kind === "score"
+          ? "come back here: the review shows as soon as Claude saves the score"
+          : step === "paste"
+            ? "find it under Applications as a Draft once Claude has saved it"
+            : "come back here: the application opens as soon as Claude saves it"
+      }
+      prompt={handoff?.prompt ?? null}
+      chatUrl={handoff?.chatUrl ?? null}
+      copied={handoff?.copied ?? false}
+      onClose={() => setHandoff(null)}
+    />
+  );
+
   if (step === "paste") {
     const read = writeInClaude ? (
-      <Button aria-disabled={!draft.posting.trim() || starting || undefined} onClick={() => void (starting ? undefined : writeWithClaude())}>
-        Write it with Claude
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" aria-disabled={!draft.posting.trim() || starting || undefined} onClick={() => void (starting ? undefined : writeWithClaude())}>
+          Write it with Claude
+        </Button>
+        <Button aria-disabled={!draft.posting.trim() || starting || undefined} onClick={() => void (starting ? undefined : scoreInClaude())}>
+          Score it with Claude
+        </Button>
+      </div>
     ) : (
       <Button
         aria-disabled={!aiReady || !draft.posting.trim() || starting || undefined}
@@ -435,14 +582,7 @@ export function NewApplication({
     const link = "text-ink underline underline-offset-[3px] hover:text-ink";
     return (
       <div ref={stepArea} className="contents">
-        <ClaudePromptDialog
-          title="Write it with Claude"
-          then="find it under Applications as a Draft once Claude has saved it"
-          prompt={handoff?.prompt ?? null}
-          chatUrl={handoff?.chatUrl ?? null}
-          copied={handoff?.copied ?? false}
-          onClose={() => setHandoff(null)}
-        />
+        {promptDialog}
         <PasteStep
           posting={draft.posting}
           onPosting={(posting) => update({ posting })}
@@ -453,7 +593,7 @@ export function NewApplication({
           profiles={profiles}
           profileId={profileId}
           // Another profile matches differently: what was read for the other one goes.
-          onProfile={(id) => update({ profileId: id, read: null, readFor: null, score: null, scoreJobId: null })}
+          onProfile={(id) => update({ profileId: id, read: null, readFor: null, score: null, scoreJobId: null, claude: null, claudeWrite: null })}
           action={read}
           links={
             <>
@@ -511,9 +651,13 @@ export function NewApplication({
   }
 
   const read = draft.read;
+  // Local change: Claude scored it, so Claude writes it too.
+  const claudeMode = writeInClaude && Boolean(draft.postingId) && (Boolean(draft.claude) || read?.extractedWith === CLAUDE_CHAT);
   return (
     <div ref={stepArea} className="contents">
+      {promptDialog}
       <ReviewStep
+        claude={claudeMode ? { waiting: Boolean(draft.claudeWrite) } : undefined}
         details={draft.details}
         onDetails={(details) => update({ details })}
         posting={draft.posting}
@@ -525,17 +669,21 @@ export function NewApplication({
         roles={roles[profileId ?? ""] ?? []}
         gapActions={{ onAddSkill: addToProfile, onKnownGap: knownGap }}
         // The reading's score against the profile (E25-7), until it's scored again.
-        score={{ fit: draft.score ?? read?.fit ?? null, scoring, step: scoreJob?.step ?? null, onScore: () => void scoreIt() }}
+        score={{ fit: draft.score ?? read?.fit ?? null, scoring, step: scoreJob?.step ?? null, onScore: () => void (claudeMode ? scoreInClaude() : scoreIt()) }}
         scoreWaits={read?.scoreWaits}
         reading={
-          <JobProgress
-            title="Reading the posting…"
-            steps={READ_POSTING_STEPS}
-            current={jobStep(READ_POSTING_STEPS, readJob)}
-            error={readJob?.status === "FAILED" ? readJob.error : null}
-            onRetry={() => void retryReading()}
-            onBack={() => goTo({ step: "paste" })}
-          />
+          draft.claude ? (
+            <ClaudeWaiting error={claudeError} onPrompt={() => void showPrompt("score", draft.claude!.chatUrl)} onBack={() => goTo({ step: "paste" })} />
+          ) : (
+            <JobProgress
+              title="Reading the posting…"
+              steps={READ_POSTING_STEPS}
+              current={jobStep(READ_POSTING_STEPS, readJob)}
+              error={readJob?.status === "FAILED" ? readJob.error : null}
+              onRetry={() => void retryReading()}
+              onBack={() => goTo({ step: "paste" })}
+            />
+          )
         }
         write={draft.write ?? "both"}
         onWrite={(write) => update({ write })}
@@ -543,11 +691,11 @@ export function NewApplication({
         onTone={(tone) => update({ tone })}
         language={draft.language ?? ""}
         onLanguage={(language) => update({ language })}
-        languages={{ fallback: docLanguage ? `${docLanguage}, from Settings` : `${read?.extracted.language || "English"}, like the posting` }}
+        languages={{ fallback: docLanguage ? `${docLanguage}, from Settings` : claudeMode ? "The posting's language" : `${read?.extracted.language || "English"}, like the posting` }}
         note={draft.note}
         onNote={(note) => update({ note })}
         starting={starting}
-        onStart={() => void write()}
+        onStart={() => void (claudeMode ? writeScored() : write())}
         saving={saving}
         onSave={() => void saveForLater()}
         onBack={() => goTo({ step: "paste" })}

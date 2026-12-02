@@ -29,7 +29,8 @@ export type { GapAnswer } from "@/components/gap-form";
 /** What the requirement list can do with a gap (E30-5). */
 export type GapActions = {
   /** Adds the skill; resolves to whether it went, so the form can close. */
-  onAddSkill: (index: number, skill: string, answer: GapAnswer) => Promise<boolean>;
+  /** `skill` is null for experience rather than a skill, added as a line in a role (local change). */
+  onAddSkill: (index: number, skill: string | null, answer: GapAnswer) => Promise<boolean>;
   /** "I don't have this". */
   onKnownGap: (requirement: string) => void;
   /** "Mention in the letter", when there's a letter to mention it in. */
@@ -90,7 +91,9 @@ function RequirementList({
         {match.items.map((item, index) => {
           const known = item.result === "gap" && knownGaps.includes(item.requirement);
           const skill = item.result === "gap" && !known ? addableSkill(item, requirements[index]) : null;
-          const open = adding === index && skill !== null;
+          // Local change: experience without a skill can be added too, as a line in a role.
+          const addable = item.result === "gap" && !known && roles.length > 0;
+          const open = adding === index && (skill !== null || addable);
           const pickable = coverage?.served.has(item.requirement) ?? false;
           const picked = pickable && coverage?.selected === item.requirement;
           const place = coverage?.places?.[item.requirement];
@@ -132,7 +135,7 @@ function RequirementList({
                       <>
                         {skill ? "Not in your profile" : "Gap"}
                         {item.mustHave && " · must-have"}
-                        {skill && (
+                        {(skill || addable) && (
                           <>
                             {" · "}
                             <button type="button" className="text-link underline-offset-2 hover:underline" onClick={() => setAdding(index)}>
@@ -200,7 +203,7 @@ export function FitColumn({
   const { hit, total } = match ? matchScore(match) : { hit: 0, total: 0 };
   return (
     <>
-      <aside aria-label="How you fit" className="hidden w-[380px] flex-none overflow-y-auto border-r border-line px-6 py-[22px] min-[1500px]:block">
+      <aside aria-label="How you fit" className="relative hidden w-[380px] flex-none overflow-y-auto border-r border-line px-6 py-[22px] min-[1500px]:block">
         {children}
       </aside>
       <div className="relative flex w-[68px] flex-none border-r border-line min-[1500px]:hidden">

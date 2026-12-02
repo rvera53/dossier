@@ -111,6 +111,21 @@ function sentenceStarts(text: string): Set<number> {
 }
 
 /**
+ * Local change: a name the sources back in another shape. "English-speaking"
+ * is backed when "English" is: only the capitalised parts of a hyphenated
+ * word are names. "ServiceNow" is backed by "Service Now": a name in camel
+ * case may be written apart in the profile.
+ */
+function backedInParts(word: string, sources: FactSources): boolean {
+  const parts = word.split("-").filter(Boolean);
+  if (parts.length > 1) {
+    const names = parts.filter((part) => /^\p{Lu}/u.test(part));
+    return names.length > 0 && names.every((part) => sources.words.has(part.toLowerCase()) || backedInParts(part, sources));
+  }
+  return /\p{Ll}\p{Lu}/u.test(word) && sources.text.replace(/\s+/g, "").includes(word.toLowerCase());
+}
+
+/**
  * What in `text` the sources don't back: names and acronyms, numbers
  * (including years and percentages) and credentials, in order, once each.
  */
@@ -130,6 +145,7 @@ export function unverifiedFacts(text: string, sources: FactSources): string[] {
     if (starts.has(match.index) && !acronym) continue;
     if (NOT_NAMES.has(lower) || MONTHS_AND_DAYS.has(lower)) continue;
     if (sources.words.has(lower) || sources.text.includes(lower)) continue;
+    if (backedInParts(word, sources)) continue;
     flag(word);
   }
 

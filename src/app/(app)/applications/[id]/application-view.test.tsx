@@ -57,7 +57,7 @@ vi.mock("./actions", () => ({
   updateInterview: vi.fn(async () => ({ ok: true, data: null })),
   addInterviewRound: vi.fn(async () => ({ ok: true, data: { id: "i3", round: 3 } })),
   saveOffer: vi.fn(async () => ({ ok: true, data: null })),
-  startWritingMessage: vi.fn(async () => ({ ok: true, data: "msg-1" })),
+  startWritingMessage: vi.fn(async () => ({ ok: true, data: { jobId: "msg-1" } as { jobId: string } | { handoff: string } })),
   saveMessageDraft: vi.fn(async () => ({ ok: true, data: null })),
   markMessageSent: vi.fn(async () => ({ ok: true, data: null })),
   discardMessageDraft: vi.fn(async () => ({ ok: true, data: null })),
@@ -71,7 +71,7 @@ vi.mock("./actions", () => ({
   restoreNote: vi.fn(async () => ({ ok: true, data: null })),
   putBackTrimmed: vi.fn(async () => ({ ok: true, data: null })),
   leaveOutUnit: vi.fn(async () => ({ ok: true, data: { index: 2 } })),
-  startWritingEmail: vi.fn(async () => ({ ok: true, data: "email-1" })),
+  startWritingEmail: vi.fn(async () => ({ ok: true, data: { jobId: "email-1" } as { jobId: string } | { handoff: string } })),
   startWritingDocument: vi.fn(async () => ({ ok: true, data: "document-1" })),
   startCheckingRequirements: vi.fn(async () => ({ ok: true, data: "check-1" })),
   undoEmailRewrite: vi.fn(async () => ({ ok: true, data: null })),
@@ -915,6 +915,31 @@ describe("the Fit column and the Job posting tab (E8-7, E30-3)", () => {
     expect(within(column()).queryByRole("group", { name: "Add Kubernetes to your profile" })).not.toBeInTheDocument();
   });
 
+  it("adds experience that isn't a skill as a line in a role, and offers to rewrite that role (local change)", async () => {
+    const user = userEvent.setup();
+    const roles = [{ id: "e1", label: "Northwind Logistics, 2021 – now" }];
+    const resume = { ...props.resume!, units: [...props.resume!.units, { id: "experience:e1", label: "Northwind role", text: "Led the portal" }] };
+    const experience = {
+      items: [...match.items, { requirement: "Enterprise customer onboarding", result: "gap" as const, skill: null, experienceIds: [], note: null, mustHave: false, addable: null }],
+    };
+    render(<ApplicationView {...props} match={experience} requirements={requirements} initialTab="posting" roles={roles} resume={resume} />);
+    const row = within(column()).getByText("Enterprise customer onboarding").closest("li") as HTMLElement;
+    expect(row.textContent).toContain("Gap · Add to profile");
+    await user.click(within(row).getByRole("button", { name: "Add to profile" }));
+    const form = within(column()).getByRole("group", { name: "Add this experience to your profile" });
+    await user.type(within(form).getByLabelText("What you did there"), "Onboarded enterprise clients");
+    vi.mocked(addMatchSkill).mockResolvedValueOnce({ ok: true, data: { name: "", where: "Northwind Logistics", experienceId: "e1" } });
+    await user.click(within(form).getByRole("button", { name: "Add to profile" }));
+    expect(addMatchSkill).toHaveBeenLastCalledWith({ id: "app-1", index: 2, experienceId: "e1", did: "Onboarded enterprise clients" });
+    expect(toast).toHaveBeenLastCalledWith("Added it to your profile, at Northwind Logistics. Rewrite that role on the resume?", expect.objectContaining({ action: expect.objectContaining({ label: "Rewrite it" }) }));
+  });
+
+  it("offers nothing to add for experience while the profile has no roles", () => {
+    const experience = { items: [{ requirement: "Enterprise customer onboarding", result: "gap" as const, skill: null, experienceIds: [], note: null, addable: null }] };
+    render(<ApplicationView {...props} match={experience} requirements={[]} initialTab="posting" />);
+    expect(within(column()).queryByRole("button", { name: "Add to profile" })).not.toBeInTheDocument();
+  });
+
   it("adds it to the skills only, without a role", async () => {
     const user = userEvent.setup();
     open();
@@ -1142,6 +1167,21 @@ describe("the Email tab", () => {
     expect(toast).toHaveBeenLastCalledWith("That needs an AI provider. Choose one in Settings → AI provider.", {
       action: expect.objectContaining({ label: "Open Settings" }),
     });
+  });
+
+  it("hands it to a Claude chat when the connector writes it, with the prompt copied", async () => {
+    const user = userEvent.setup();
+    vi.mocked(startWritingEmail).mockResolvedValueOnce({ ok: true, data: { handoff: "https://claude.ai/new?q=Write%20the%20email" } });
+    render(<ApplicationView {...props} initialTab="email" aiReady={false} claudeWritesEmail />);
+    await user.click(screen.getByRole("button", { name: "Write the email" }));
+    expect(startWritingEmail).toHaveBeenCalledWith({ id: "app-1" });
+    expect(copyText).toHaveBeenLastCalledWith("Write the email");
+    const dialog = await screen.findByRole("dialog", { name: "Write the email in Claude" });
+    expect(within(dialog).getByRole("textbox", { name: "Prompt" })).toHaveValue("Write the email");
+    // Nothing is written here, so the button doesn't wait once the dialog is closed.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Write the email" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("keeps writing one started before a reload", () => {
@@ -1374,6 +1414,21 @@ describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
     await user.click(within(column()).getByRole("button", { name: "Draft an acceptance" }));
     expect(startWritingMessage).toHaveBeenCalledWith({ id: "app-1", kind: "accept" });
     expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("hands an answer to a Claude chat when the connector writes it, with the prompt copied (local change)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(startWritingMessage).mockResolvedValueOnce({ ok: true, data: { handoff: "https://claude.ai/new?q=Write%20the%20acceptance" } });
+    open({ aiReady: false, claudeWritesEmail: true });
+    const accept = within(column()).getByRole("button", { name: "Draft an acceptance" });
+    expect(accept).not.toHaveAttribute("aria-disabled");
+    await user.click(accept);
+    expect(startWritingMessage).toHaveBeenCalledWith({ id: "app-1", kind: "accept" });
+    expect(copyText).toHaveBeenLastCalledWith("Write the acceptance");
+    const dialog = await screen.findByRole("dialog", { name: "Write the message in Claude" });
+    expect(within(dialog).getByRole("textbox", { name: "Prompt" })).toHaveValue("Write the acceptance");
+    await user.keyboard("{Escape}");
+    expect(within(column()).getByRole("button", { name: "Draft an acceptance" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("shows a drafted message to copy, and I sent it", async () => {
